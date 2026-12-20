@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'vn.nam.wearbridge'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'vn.nam.wearbridge'
+        minSdk 30
+        targetSdk 35
+        versionCode 2
+        versionName '0.2-dev'
+    }
+    sourceSets.main.java.srcDir rootProject.file('common/src')
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+}
+dependencies { implementation 'com.google.android.gms:play-services-wearable:20.0.1' }

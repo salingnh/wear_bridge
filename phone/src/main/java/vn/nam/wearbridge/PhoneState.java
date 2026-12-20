@@ -1,0 +1,60 @@
+package vn.nam.wearbridge;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import com.google.android.gms.wearable.*;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
+
+final class PhoneState {
+    enum Source {
+        PHONE("Điện thoại", "com.samsung.android.dialer", "com.samsung.android.incallui",
+                "com.android.server.telecom", "com.google.android.dialer", "com.android.dialer"),
+        SMS("SMS / Tin nhắn", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms"),
+        ZALO("Zalo", "com.zing.zalo"),
+        MESSENGER("Messenger", "com.facebook.orca", "com.facebook.mlite"),
+        FACEBOOK("Facebook", "com.facebook.katana", "com.facebook.lite"),
+        FIXTURE("Kiểm thử Android", "vn.nam.wearbridge");
+
+        final String label;
+        final String[] packages;
+        Source(String label, String... packages) { this.label = label; this.packages = packages; }
+
+        static Source from(String pkg) {
+            for (Source source : values()) {
+                for (String candidate : source.packages) if (candidate.equals(pkg)) return source;
+            }
+            return null;
+        }
+    }
+    static volatile String lastProbe = "Chưa đọc sự kiện nào.";
+    static volatile String lastRoute = "Chưa gửi.";
+    static SharedPreferences config(Context c) { return c.getSharedPreferences("settings", Context.MODE_PRIVATE); }
+    static boolean enabled(Context c, Source source) {
+        return source != null && source != Source.FIXTURE && config(c).getBoolean(source.packages[0], false);
+    }
+    static boolean probeOnly(Context c) { return config(c).getBoolean("probe_only", true); }
+    static void nodes(Context c, Consumer<Set<Node>> ok, Runnable failure) {
+        Wearable.getCapabilityClient(c).getCapability(Packet.CAPABILITY, CapabilityClient.FILTER_REACHABLE)
+            .addOnSuccessListener(info -> ok.accept(info.getNodes())).addOnFailureListener(e -> failure.run());
+    }
+    static void send(Context c, Packet event, BooleanSupplier enabled) {
+        final byte[] bytes;
+        try { bytes = event.encode(); } catch (Exception e) { lastRoute = "Không thể đóng gói sự kiện."; return; }
+        nodes(c, nodes -> {
+            if (event.expires() <= System.currentTimeMillis()) return;
+            Node target = null;
+            for (Node node : nodes) {
+                if (!node.isNearby()) continue;
+                if (target != null) { lastRoute = "Có nhiều đồng hồ gần. Chỉ kết nối một đồng hồ để thử."; return; }
+                target = node;
+            }
+            if (target == null) { lastRoute = "Không tìm thấy đồng hồ ở gần có cài Wear Bridge."; return; }
+            if (!enabled.getAsBoolean()) return;
+            Wearable.getMessageClient(c).sendMessage(target.getId(), Packet.PATH, bytes)
+                .addOnSuccessListener(id -> lastRoute = "Đã gửi cho Data Layer; chưa có xác nhận đã hiển thị.")
+                .addOnFailureListener(e -> lastRoute = "Chưa gửi được qua Data Layer.");
+        }, () -> lastRoute = "Không truy cập được Data Layer.");
+    }
+}

@@ -1,0 +1,100 @@
+package vn.nam.wearbridge;
+
+import android.app.*;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import com.google.android.gms.wearable.*;
+import java.util.LinkedHashMap;
+import java.util.List;
+
+public final class WatchReceiver extends WearableListenerService {
+    private static final String MSG = "relay_messages_v1", CALL = "relay_calls_v1";
+    static final String REPLY_STATUS = "relay_reply_status";
+    static volatile String last = "Chưa nhận sự kiện.";
+    // Keep only transient event IDs/timestamps in memory; no bodies or images in this map.
+    private static final LinkedHashMap<String, Long> WATERMARK = new LinkedHashMap<String, Long>(40, .75f, true) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String,Long> e) { return size() > 160; }
+    };
+    static void channels(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel calls = new NotificationChannel(CALL, "Cuộc gọi chuyển tiếp", NotificationManager.IMPORTANCE_HIGH);
+        calls.enableVibration(true);
+        calls.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        NotificationChannel messages = new NotificationChannel(MSG, "Tin nhắn chuyển tiếp", NotificationManager.IMPORTANCE_DEFAULT);
+        messages.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        NotificationChannel replies = new NotificationChannel(REPLY_STATUS, "Trạng thái trả lời",
+                NotificationManager.IMPORTANCE_LOW);
+        nm.createNotificationChannels(List.of(calls, messages, replies));
+    }
+    @Override public void onMessageReceived(MessageEvent message) {
+        if (!Packet.PATH.equals(message.getPath())) return;
+        show(this, message.getSourceNodeId(), message.getData());
+    }
+
+    static void show(Context context, String source, byte[] data) {
+        try {
+            Packet p = Packet.decode(data, System.currentTimeMillis());
+            if (p == null) return;
+            if ("receipt".equals(p.kind)) {
+                WatchReplyReceiver.receipt(context.getApplicationContext(), source, p);
+                return;
+            }
+            if ("reply".equals(p.kind)) return;
+            String id = source + ":" + p.id;
+            synchronized (WATERMARK) {
+                long older = WATERMARK.containsKey(id) ? WATERMARK.get(id) : 0L;
+                if (p.time < older || (p.time == older && !"clear".equals(p.kind))) return;
+                WATERMARK.put(id, p.time);
+            }
+            NotificationManager nm = context.getSystemService(NotificationManager.class);
+            if ("clear".equals(p.kind)) {
+                nm.cancel(id, 1); last = "Đã nhận trạng thái kết thúc."; return;
+            }
+            if (!nm.areNotificationsEnabled()) { last = "Đã nhận dữ liệu, chưa được phép hiện thông báo."; return; }
+            channels(context);
+            boolean call = "call".equals(p.kind);
+            String title = p.sender.isEmpty() ? (call ? "Cuộc gọi đến" : p.app) : p.sender;
+            String line = call ? "Cuộc gọi đến · " + p.app :
+                    p.text.isEmpty() ? "Ảnh xem trước · " + p.app : p.text;
+            Intent detail = new Intent(context, call ? WatchActivity.class : MessageActivity.class)
+                    .setData(Uri.fromParts("wearbridge", id, null));
+            if (!call) MessageActivity.putDetails(detail, p);
+            PendingIntent open = PendingIntent.getActivity(context, 0, detail,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            String channel = call ? CALL : MSG;
+            Notification hidden = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)
+                .setContentTitle("Wear Bridge").setContentText(call ? "Có cuộc gọi đến" : "Có tin nhắn mới").build();
+            long remaining = p.expires() - System.currentTimeMillis();
+            if (remaining <= 0) return;
+            Notification.Builder n = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)
+                .setContentTitle(title).setContentText(line).setSubText(p.app)
+                .setWhen(p.time).setShowWhen(true).setAutoCancel(true).setContentIntent(open)
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
+                .setCategory(call ? Notification.CATEGORY_CALL : Notification.CATEGORY_MESSAGE)
+                .setLocalOnly(true).setOnlyAlertOnce(true).setTimeoutAfter(remaining);
+            if (!p.replyToken.isEmpty()) n.addAction(WatchReplyReceiver.action(context, source, p));
+            Bitmap image = !call ? decodePreview(p.jpeg) : null;
+            if (image != null) n.setStyle(new Notification.BigPictureStyle().bigPicture(image).setSummaryText(line));
+            else if (!call) n.setStyle(new Notification.BigTextStyle().bigText(line));
+            nm.notify(id,1,n.build());
+            last = call ? "Đã nhận cuộc gọi." : image != null ? "Đã nhận tin kèm ảnh." : "Đã nhận tin chữ.";
+        } catch (Exception ignored) { last = "Bỏ qua sự kiện không hợp lệ."; }
+    }
+    static Bitmap decodePreview(byte[] data) {
+        if (data == null) return null;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        try {
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, options);
+            if (options.outWidth <= 0 || options.outHeight <= 0
+                    || Math.max(options.outWidth, options.outHeight) > Packet.MAX_PREVIEW_EDGE) return null;
+            options.inJustDecodeBounds = false;
+            return BitmapFactory.decodeByteArray(data, 0, data.length, options);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+}

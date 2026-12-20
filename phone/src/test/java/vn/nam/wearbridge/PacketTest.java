@@ -1,0 +1,56 @@
+package vn.nam.wearbridge;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+
+public final class PacketTest {
+    private static final long NOW = 2_000_000L;
+    @Test public void vietnameseMessageWithMaxPreviewRoundTrips() throws Exception {
+        byte[] image = new byte[Packet.MAX_IMAGE];
+        Arrays.fill(image, (byte)99);
+        Packet p = new Packet("msg","ab","Zalo","Ánh","Ảnh đây 📷",NOW,image);
+        byte[] encoded = p.encode();
+        assertTrue(encoded.length < Packet.LIMIT);
+        Packet q = Packet.decode(encoded, NOW);
+        assertNotNull(q);
+        assertEquals("Ánh", q.sender);
+        assertEquals("Ảnh đây 📷", q.text);
+        assertArrayEquals(image, q.jpeg);
+    }
+    @Test public void staleCallAndFutureMessageAreIgnored() throws Exception {
+        assertNull(Packet.decode(new Packet("call","ab","Zalo","","",NOW-30_000,null).encode(), NOW));
+        assertNull(Packet.decode(new Packet("msg","ab","Zalo","","",NOW+20_000,null).encode(), NOW));
+        assertNotNull(Packet.decode(new Packet("clear","ab","Zalo","","",NOW-1_000,null).encode(), NOW));
+    }
+    @Test public void rejectsOversizedPacketsUnknownKindsAndVersions() throws Exception {
+        assertNull(Packet.decode(new byte[Packet.LIMIT + 1], NOW));
+        assertNull(Packet.decode(new Packet("unexpected","ab","Zalo","","",NOW,null).encode(), NOW));
+        assertNull(Packet.decode("{\"v\":1,\"kind\":\"msg\",\"id\":\"legacy\",\"at\":2000000}"
+                .getBytes(StandardCharsets.UTF_8), NOW));
+    }
+    @Test public void boundsTextAndPreview() throws Exception {
+        Packet p = new Packet("msg","ab","Zalo","Lan","a".repeat(499)+"📷",NOW,new byte[Packet.MAX_IMAGE+1]);
+        assertEquals(499, p.text.length());
+        assertNull(Packet.decode(p.encode(), NOW).jpeg);
+    }
+    @Test public void replyRoundTripsWithVietnameseTextAndExpires() throws Exception {
+        String token = "d36a917d-7afd-479e-a3d7-2b8dfacd56e4";
+        Packet message = new Packet("msg", "chat", "SMS", "Hà", "Bạn khỏe không?", NOW, null, token);
+        assertEquals(token, Packet.decode(message.encode(), NOW).replyToken);
+        Packet reply = new Packet("reply", token, "", "", "Mình khỏe, cảm ơn!", NOW, null);
+        assertEquals("Mình khỏe, cảm ơn!", Packet.decode(reply.encode(), NOW).text);
+        assertNull(Packet.decode(reply.encode(), NOW + Packet.CALL_TTL));
+    }
+
+    @Test public void onlyValidReplyTokensAndReceiptStatesAreAccepted() throws Exception {
+        String token = "d36a917d-7afd-479e-a3d7-2b8dfacd56e4";
+        assertNull(Packet.decode(new Packet("msg", "chat", "SMS", "", "Text", NOW, null, "chat").encode(), NOW));
+        assertNull(Packet.decode(new Packet("reply", "chat", "", "", "Text", NOW, null).encode(), NOW));
+        assertNull(Packet.decode(new Packet("reply", token, "", "", "   ", NOW, null).encode(), NOW));
+        assertNull(Packet.decode(new Packet("receipt", token, "", "", "delivered", NOW, null).encode(), NOW));
+        Packet receipt = new Packet("receipt", token, "", "", Packet.ACCEPTED, NOW, null);
+        assertEquals(Packet.ACCEPTED, Packet.decode(receipt.encode(), NOW).text);
+    }
+}

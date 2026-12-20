@@ -1,0 +1,105 @@
+package vn.nam.wearbridge;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.RemoteInput;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import com.google.android.gms.wearable.Wearable;
+import java.util.concurrent.ConcurrentHashMap;
+import org.json.JSONException;
+
+public final class WatchReplyReceiver extends BroadcastReceiver {
+    private static final String INPUT = "reply_text";
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final ConcurrentHashMap<String, Object> PENDING = new ConcurrentHashMap<>();
+
+    static Notification.Action action(Context context, String node, Packet packet) {
+        Uri identity = Uri.fromParts("wearbridge", packet.replyToken, null);
+        Intent intent = new Intent(context, WatchReplyReceiver.class).setData(identity)
+                .putExtra("node", node).putExtra("expires", packet.expires());
+        PendingIntent pending = PendingIntent.getBroadcast(context, 0, intent,
+                PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        RemoteInput input = new RemoteInput.Builder(INPUT).setLabel("Nhập câu trả lời")
+                .setChoices(new String[]{"Đã nhận", "Cảm ơn!", "Mình trả lời sau nhé"}).build();
+        return new Notification.Action.Builder(null, "Trả lời nhanh", pending)
+                .addRemoteInput(input).setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
+                .setAllowGeneratedReplies(false).build();
+    }
+
+    @Override public void onReceive(Context context, Intent intent) {
+        String node = intent.getStringExtra("node");
+        Uri identity = intent.getData();
+        Bundle results = RemoteInput.getResultsFromIntent(intent);
+        String text = results == null ? "" : Packet.crop(results.getCharSequence(INPUT), 500);
+        if (node == null || identity == null || text.isEmpty()) return;
+        String id = identity.getSchemeSpecificPart();
+        String key = node + ":" + id;
+        long now = System.currentTimeMillis();
+        if (intent.getLongExtra("expires", 0) <= now) {
+            status(context, key, "Thông báo đã hết hạn.");
+            return;
+        }
+        Packet request = new Packet("reply", id, "", "", text, now, null);
+        final byte[] data;
+        try {
+            data = request.encode();
+        } catch (JSONException e) {
+            status(context, key, "Không thể đóng gói câu trả lời.");
+            return;
+        }
+
+        Context app = context.getApplicationContext();
+        Object attempt = new Object();
+        if (PENDING.putIfAbsent(key, attempt) != null) return;
+        status(app, key, "Đang chuyển câu trả lời đến điện thoại…");
+        PendingResult async = goAsync();
+        Runnable finish = async::finish;
+        MAIN.postDelayed(finish, 7_000);
+        MAIN.postDelayed(() -> {
+            if (PENDING.remove(key, attempt)) {
+                status(app, key, "Chưa có xác nhận. Kiểm tra ứng dụng gốc trước khi thử lại.");
+            }
+        }, 12_000);
+        Wearable.getMessageClient(app).sendMessage(node, Packet.REPLY_PATH, data).addOnCompleteListener(task -> {
+            if (!task.isSuccessful() && PENDING.remove(key, attempt)) {
+                status(app, key, "Chưa chuyển được yêu cầu đến điện thoại.");
+            }
+            if (MAIN.hasCallbacks(finish)) {
+                MAIN.removeCallbacks(finish);
+                finish.run();
+            }
+        });
+    }
+
+    static void receipt(Context context, String node, Packet packet) {
+        MAIN.post(() -> {
+            String key = node + ":" + packet.id;
+            PENDING.remove(key);
+            String text = switch (packet.text) {
+                case Packet.ACCEPTED -> "Điện thoại đã chuyển câu trả lời cho ứng dụng gốc.";
+                case Packet.UNAVAILABLE -> "Nguồn đã đổi, bị tắt hoặc thông báo đã hết hiệu lực.";
+                default -> "Điện thoại không thực hiện được thao tác trả lời.";
+            };
+            status(context, key, text);
+        });
+    }
+
+    private static void status(Context context, String key, String text) {
+        WatchReceiver.last = text;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (!manager.areNotificationsEnabled()) return;
+        WatchReceiver.channels(context);
+        Notification notification = new Notification.Builder(context, WatchReceiver.REPLY_STATUS)
+                .setSmallIcon(R.drawable.ic_bridge).setContentTitle("Trả lời nhanh").setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text)).setOnlyAlertOnce(true)
+                .setLocalOnly(true).setAutoCancel(true).setTimeoutAfter(30_000).build();
+        manager.notify("reply:" + key, 2, notification);
+    }
+}

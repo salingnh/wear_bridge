@@ -1,0 +1,89 @@
+package vn.nam.wearbridge;
+
+import java.util.Base64;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
+
+final class Packet {
+    static final String PATH = "/wear-bridge/v2", REPLY_PATH = "/wear-bridge/v2/reply";
+    static final String CAPABILITY = "wear_bridge_receiver_v2";
+    static final String ACCEPTED = "accepted", UNAVAILABLE = "unavailable", FAILED = "failed";
+    static final int LIMIT = 48_000, MAX_IMAGE = 28_000;
+    static final int MAX_PREVIEW_EDGE = 320;
+    static final long CALL_TTL = 30_000L, MESSAGE_TTL = 300_000L;
+    final String kind, id, app, sender, text;
+    final long time;
+    final byte[] jpeg;
+    final String replyToken;
+    Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg) {
+        this(kind, id, app, sender, text, time, jpeg, "");
+    }
+    Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg, String replyToken) {
+        this.kind = kind;
+        this.id = crop(id, 100);
+        this.app = crop(app, 40);
+        this.sender = crop(sender, 120);
+        this.text = crop(text, 500);
+        this.time = time;
+        this.jpeg = jpeg != null && jpeg.length <= MAX_IMAGE ? jpeg : null;
+        this.replyToken = replyToken;
+    }
+    static String crop(CharSequence s, int limit) {
+        if (s == null) return "";
+        String text = s.toString().trim();
+        if (text.length() <= limit) return text;
+        int end = Character.isHighSurrogate(text.charAt(limit - 1)) ? limit - 1 : limit;
+        return text.substring(0, end);
+    }
+    long expires() {
+        return time + ("msg".equals(kind) ? MESSAGE_TTL : CALL_TTL);
+    }
+    byte[] encode() throws JSONException {
+        JSONObject o = new JSONObject().put("v", 2).put("kind", kind).put("id", id)
+            .put("app", app).put("from", sender).put("text", text).put("at", time);
+        if (jpeg != null) o.put("img", Base64.getEncoder().encodeToString(jpeg));
+        if (!replyToken.isEmpty()) o.put("reply", replyToken);
+        byte[] bytes = o.toString().getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > LIMIT) throw new JSONException("Too large");
+        return bytes;
+    }
+    static Packet decode(byte[] bytes, long now) throws JSONException {
+        if (bytes == null || bytes.length == 0 || bytes.length > LIMIT) return null;
+        JSONObject o = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+        String kind = o.optString("kind"), id = o.optString("id");
+        if (o.optInt("v") != 2 || id.isEmpty() || id.length() > 100) return null;
+        String reply = o.optString("reply");
+        String body = o.optString("text");
+        switch (kind) {
+            case "msg":
+                if (!reply.isEmpty() && !validToken(reply)) return null;
+                break;
+            case "reply":
+                if (!validToken(id) || body.trim().isEmpty() || body.length() > 500 || !reply.isEmpty()) return null;
+                break;
+            case "receipt":
+                if (!validToken(id) || !reply.isEmpty()
+                        || !(ACCEPTED.equals(body) || UNAVAILABLE.equals(body) || FAILED.equals(body))) return null;
+                break;
+            case "call":
+            case "clear":
+                if (!reply.isEmpty()) return null;
+                break;
+            default:
+                return null;
+        }
+        long at = o.optLong("at", -1);
+        if (at < now - MESSAGE_TTL || at > now + 10_000L) return null;
+        String img = o.optString("img", "");
+        byte[] jpeg = null;
+        if ("msg".equals(kind) && !img.isEmpty() && img.length() <= 38_000) {
+            try { jpeg = Base64.getDecoder().decode(img); } catch (IllegalArgumentException ignored) {}
+        }
+        Packet p = new Packet(kind, id, o.optString("app"), o.optString("from"), body, at, jpeg, reply);
+        return p.expires() <= now ? null : p;
+    }
+    private static boolean validToken(String value) {
+        return value.length() == 36 && value.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+    }
+}
