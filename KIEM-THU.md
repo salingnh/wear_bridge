@@ -100,6 +100,7 @@ Cài cùng phiên bản trên điện thoại và đồng hồ. Nếu đồng h�
 
 
 - Với từng nguồn đã bật, cho cuộc gọi reo. Trong **thẻ Wear Bridge**, ghi có hai nút hay chỉ có cảnh báo. Thử **Nhận** và **Từ chối** bằng hai lượt gọi riêng. Đối chiếu phía gọi để xác nhận kết nối hoặc từ chối thật. Dòng “Điện thoại đã chuyển thao tác” chỉ xác nhận thao tác đã được gửi cho ứng dụng gốc.
+- Trên S24 chạy Android 16 trở lên, mở Wear Bridge trên S24, để màn hình sáng và thử **Nhận** từ Watch8. Thử lại khi khóa S24 để ghi riêng hành vi. Nếu điện thoại báo đã chuyển thao tác mà phía gọi vẫn reo, thao tác chưa được xác nhận.
 - Cho đầu gọi cúp trước, sau đó thử thao tác còn mở nếu có. Kiểm thẻ được gỡ và thao tác cũ không ảnh hưởng cuộc gọi tiếp theo.
 - Lặp lại trên Watch8 với **Chụm hai lần** và **Lắc để bỏ qua**. Ghi riêng hệ thống đã kích hoạt thao tác, chỉ gỡ thẻ hay không nhận cử chỉ, và kết quả thực tế ở phía gọi. [Hướng dẫn Samsung](https://www.samsung.com/us/support/answer/ANS10006886/)
 

@@ -1,5 +1,6 @@
 package vn.nam.wearbridge;
 
+import android.app.ActivityOptions;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Person;
@@ -666,14 +667,24 @@ public final class BridgeListener extends NotificationListenerService {
                 // A tap authorizes at most one source action, even if its outcome cannot be confirmed.
                 state.callActionUsed = true;
                 state.callControl = null;
-                PendingIntent action = Packet.ANSWER.equals(request.text) ? actions.answer() : actions.decline();
-                action.send();
+                boolean answering = Packet.ANSWER.equals(request.text);
+                PendingIntent action = answering ? actions.answer() : actions.decline();
+                ActivityOptions options = callActivityOptions(answering, action);
+                if (options == null) action.send();
+                else action.send(this, 0, null, null, null, null, options.toBundle());
                 return Packet.ACCEPTED;
             }
             return Packet.UNAVAILABLE;
         } catch (PendingIntent.CanceledException | RuntimeException e) {
             return Packet.FAILED;
         }
+    }
+
+    static ActivityOptions callActivityOptions(boolean answering, PendingIntent action) {
+        if (Build.VERSION.SDK_INT < 36 || !answering || !action.isActivity()) return null;
+        // Android grants launch privileges only while Wear Bridge is visible on the phone.
+        return ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
+                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE);
     }
 
     private String deliverReply(Packet request) {

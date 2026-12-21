@@ -1,5 +1,6 @@
 package vn.nam.wearbridge;
 
+import android.app.ActivityOptions;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Person;
@@ -71,6 +72,24 @@ public final class BridgeListenerCallActionsTest {
         assertExecutes(ZALO, Packet.ANSWER, 1);
         assertExecutes(MESSENGER, Packet.DECLINE, 2);
         assertExecutes(TELEGRAM, Packet.ANSWER, 3);
+    }
+
+    @Test @Config(sdk = 36)
+    public void answerActivityRequestsOnlyVisibleLaunchOnAndroid16() {
+        PendingIntent activity = PendingIntent.getActivity(context, 30, new Intent(ACTION),
+                PendingIntent.FLAG_IMMUTABLE);
+        ActivityOptions options = BridgeListener.callActivityOptions(true, activity);
+        assertNotNull(options);
+        assertEquals(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE,
+                options.getPendingIntentBackgroundActivityStartMode());
+        assertNull(BridgeListener.callActivityOptions(false, activity));
+        assertNull(BridgeListener.callActivityOptions(true, action(MESSENGER, 31, Packet.ANSWER)));
+    }
+
+    @Test public void oldAndroidKeepsExistingCallLaunchBehavior() {
+        PendingIntent activity = PendingIntent.getActivity(context, 32, new Intent(ACTION),
+                PendingIntent.FLAG_IMMUTABLE);
+        assertNull(BridgeListener.callActivityOptions(true, activity));
     }
 
     @Test public void requestEndpointDeclinesWhenWatchClockIsAhead() throws Exception {
