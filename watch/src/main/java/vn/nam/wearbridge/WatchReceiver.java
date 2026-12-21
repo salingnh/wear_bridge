@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
+import android.os.Build;
 import com.google.android.gms.wearable.*;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,11 +45,11 @@ public final class WatchReceiver extends WearableListenerService {
         try {
             Packet p = Packet.decode(data, System.currentTimeMillis());
             if (p == null) return;
-            if ("receipt".equals(p.kind)) {
+            if ("receipt".equals(p.kind) || Packet.CALL_RECEIPT.equals(p.kind)) {
                 WatchReplyReceiver.receipt(context.getApplicationContext(), source, p);
                 return;
             }
-            if ("reply".equals(p.kind)) return;
+            if ("reply".equals(p.kind) || Packet.CALL_ACTION.equals(p.kind)) return;
             String id = source + ":" + p.id;
             long older = WATERMARK.getOrDefault(id, 0L);
             if (p.time < older || (p.time == older && !"clear".equals(p.kind))) return;
@@ -79,8 +80,20 @@ public final class WatchReceiver extends WearableListenerService {
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
                 .setCategory(call ? Notification.CATEGORY_CALL : Notification.CATEGORY_MESSAGE)
                 .setLocalOnly(true).setOnlyAlertOnce(true).setTimeoutAfter(remaining);
-            Notification.Action reply = replyAction(context, source, p);
-            if (reply != null) n.addAction(reply);
+            if (call && !p.callToken.isEmpty()) {
+                PendingIntent answer = WatchReplyReceiver.callAction(context, source, p, Packet.ANSWER);
+                PendingIntent decline = WatchReplyReceiver.callAction(context, source, p, Packet.DECLINE);
+                if (Build.VERSION.SDK_INT >= 31) {
+                    n.setStyle(Notification.CallStyle.forIncomingCall(new Person.Builder().setName(title).build(),
+                            decline, answer));
+                } else {
+                    n.addAction(new Notification.Action.Builder(null, "Nhận", answer).build());
+                    n.addAction(new Notification.Action.Builder(null, "Từ chối", decline).build());
+                }
+            } else {
+                Notification.Action reply = replyAction(context, source, p);
+                if (reply != null) n.addAction(reply);
+            }
             Bitmap image = !call ? decodePreview(p.jpeg) : null;
             if (image != null) n.setStyle(new Notification.BigPictureStyle().bigPicture(image).setSummaryText(line));
             else if (!call) n.setStyle(new Notification.BigTextStyle().bigText(line));

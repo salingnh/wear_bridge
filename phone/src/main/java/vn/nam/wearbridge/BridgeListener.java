@@ -157,10 +157,36 @@ public final class BridgeListener extends NotificationListenerService {
         }
     }
 
+    private record CallActions(PendingIntent answer, PendingIntent decline) {
+        static CallActions from(StatusBarNotification sbn) {
+            PhoneState.Source source = PhoneState.Source.from(sbn.getPackageName());
+            if (source == null || source == PhoneState.Source.FIXTURE) return null;
+            Notification notification = sbn.getNotification();
+            if (notification == null || notification.extras == null
+                    || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0
+                    || notification.extras.getInt(Notification.EXTRA_CALL_TYPE)
+                            != Notification.CallStyle.CALL_TYPE_INCOMING) return null;
+            Bundle extras = notification.extras;
+            Object answer = extras.get(Notification.EXTRA_ANSWER_INTENT);
+            Object decline = extras.get(Notification.EXTRA_DECLINE_INTENT);
+            if (!(answer instanceof PendingIntent accept) || !(decline instanceof PendingIntent reject)
+                    || accept.equals(reject) || !ownedBy(accept, sbn) || !ownedBy(reject, sbn)) return null;
+            return new CallActions(accept, reject);
+        }
+
+        private static boolean ownedBy(PendingIntent action, StatusBarNotification sbn) {
+            return sbn.getPackageName().equals(action.getCreatorPackage()) && sbn.getUid() == action.getCreatorUid();
+        }
+    }
+
+    private record CallControl(String token, long postTime, CallActions actions) {}
+
     private static final class State {
         boolean ringing;
         volatile long callTime;
         Integer callFingerprint;
+        CallControl callControl;
+        boolean callActionUsed;
         final String id = UUID.randomUUID().toString();
         long lastTime;
         volatile long messageEpoch;
@@ -315,6 +341,8 @@ public final class BridgeListener extends NotificationListenerService {
         state.callTime = 0;
         state.ringing = false;
         state.callFingerprint = null;
+        state.callControl = null;
+        state.callActionUsed = false;
         send(new Packet("clear", state.id, "", "", "", state.now(), null), () -> true);
     }
 
@@ -348,15 +376,26 @@ public final class BridgeListener extends NotificationListenerService {
             if (caller.isEmpty()) caller = announcedCaller;
             if (allowLegacyCallDetection && caller.isEmpty() && !title.equalsIgnoreCase(source.label)
                     && !genericCallTitle(title)) caller = title;
-            PhoneState.lastProbe = source.label + " · Cuộc gọi đến · tên/số: " + (caller.isEmpty() ? "không thấy" : "có");
+            CallActions sourceActions = CallActions.from(sbn);
+            PhoneState.lastProbe = source.label + " · Cuộc gọi đến · tên/số: "
+                    + (caller.isEmpty() ? "không thấy" : "có") + " · nút nhận/từ chối: "
+                    + (sourceActions == null ? "không có cặp nút hợp lệ" : "có");
+            boolean canForward = forwarding(source, fixture, session);
+            CallActions actions = canForward && !state.callActionUsed ? sourceActions : null;
             int fingerprint = Objects.hash("call", caller);
-            if (state.ringing && Objects.equals(state.callFingerprint, fingerprint)) return;
+            CallControl current = state.callControl;
+            boolean sameControl = actions == null ? current == null
+                    : current != null && current.postTime() == sbn.getPostTime() && actions.equals(current.actions());
+            if (state.ringing && Objects.equals(state.callFingerprint, fingerprint) && sameControl && canForward) return;
             invalidateMessages(state);
             state.ringing = true;
-            state.callFingerprint = forwarding(source, fixture, session) ? fingerprint : null;
+            state.callFingerprint = canForward ? fingerprint : null;
             long callTime = state.now();
             state.callTime = callTime;
-            send(new Packet("call", state.id, source.label, caller, "", callTime, null),
+            state.callControl = actions == null ? null
+                    : new CallControl(UUID.randomUUID().toString(), sbn.getPostTime(), actions);
+            String token = state.callControl == null ? "" : state.callControl.token();
+            send(new Packet("call", state.id, source.label, caller, "", callTime, null, "", "", token),
                     () -> state.callTime == callTime && forwarding(source, fixture, session));
             return;
         }
@@ -598,6 +637,42 @@ public final class BridgeListener extends NotificationListenerService {
         BridgeListener listener = connected;
         if (listener == null || !listener.enqueue(() -> callback.accept(listener.deliverReply(request)))) {
             callback.accept(Packet.UNAVAILABLE);
+        }
+    }
+
+    static void controlCall(Packet request, Consumer<String> callback) {
+        BridgeListener listener = connected;
+        if (listener == null || !listener.enqueue(() -> callback.accept(listener.deliverCallAction(request)))) {
+            callback.accept(Packet.UNAVAILABLE);
+        }
+    }
+
+    private String deliverCallAction(Packet request) {
+        long now = System.currentTimeMillis();
+        if (connected != this || request.expires() <= now || !Packet.isCallAction(request.text)) {
+            return Packet.UNAVAILABLE;
+        }
+        try {
+            for (StatusBarNotification sbn : getActiveNotifications()) {
+                State state = items.get(sbn.getKey());
+                CallControl control = state == null ? null : state.callControl;
+                if (control == null || !state.ringing || state.callActionUsed || !control.token().equals(request.id)
+                        || state.callTime + Packet.CALL_TTL <= now || control.postTime() != sbn.getPostTime()
+                        || !forwarding(sbn)) continue;
+                CallActions actions = CallActions.from(sbn);
+                if (!control.actions().equals(actions) || connected != this || !forwarding(sbn)) {
+                    return Packet.UNAVAILABLE;
+                }
+                // A tap authorizes at most one source action, even if its outcome cannot be confirmed.
+                state.callActionUsed = true;
+                state.callControl = null;
+                PendingIntent action = Packet.ANSWER.equals(request.text) ? actions.answer() : actions.decline();
+                action.send();
+                return Packet.ACCEPTED;
+            }
+            return Packet.UNAVAILABLE;
+        } catch (PendingIntent.CanceledException | RuntimeException e) {
+            return Packet.FAILED;
         }
     }
 

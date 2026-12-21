@@ -91,6 +91,25 @@ public final class WatchMessageIdentityTest {
                 card("legacy").extras.getString(Notification.EXTRA_TEMPLATE));
     }
 
+    @Test public void callStyleUsesNativeButtonsOnlyWhenControlWasAdvertised() throws Exception {
+        String token = UUID.randomUUID().toString();
+        show(new Packet("call", "active", "Zalo", "Fixture", "", time, null, "", "", token));
+        Notification incoming = card("active");
+        assertEquals(Notification.CallStyle.class.getName(), incoming.extras.getString(Notification.EXTRA_TEMPLATE));
+        PendingIntent answer = (PendingIntent) incoming.extras.get(Notification.EXTRA_ANSWER_INTENT);
+        PendingIntent decline = (PendingIntent) incoming.extras.get(Notification.EXTRA_DECLINE_INTENT);
+        assertNotEquals(answer, decline);
+        assertEquals(Packet.ANSWER, shadowOf(answer).getSavedIntent().getAction());
+        assertEquals(Packet.DECLINE, shadowOf(decline).getSavedIntent().getAction());
+        assertTrue(shadowOf(answer).isImmutable());
+        assertTrue(shadowOf(decline).isImmutable());
+
+        show(new Packet("call", "plain", "Zalo", "Fixture", "", time, null));
+        assertNull(card("plain").extras.get(Notification.EXTRA_ANSWER_INTENT));
+        show(new Packet("clear", "active", "", "", "", time + 1, null));
+        assertNull(card("active"));
+    }
+
     private Packet message(String id, long at, byte[] jpeg, String replyToken) {
         return new Packet("msg", id, "Test", "Fixture", "Text", at, jpeg, replyToken, scope);
     }

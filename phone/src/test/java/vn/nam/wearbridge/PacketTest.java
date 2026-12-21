@@ -53,4 +53,15 @@ public final class PacketTest {
         Packet receipt = new Packet("receipt", token, "", "", Packet.ACCEPTED, NOW, null);
         assertEquals(Packet.ACCEPTED, Packet.decode(receipt.encode(), NOW).text);
     }
+
+    @Test public void callControlIsRestrictedToAValidTokenDirectionAndCommand() throws Exception {
+        String token = "d36a917d-7afd-479e-a3d7-2b8dfacd56e4";
+        Packet card = new Packet("call", "ring", "Zalo", "Fixture", "", NOW, null, "", "", token);
+        assertEquals(token, Packet.decode(card.encode(), NOW).callToken);
+        Packet tap = new Packet(Packet.CALL_ACTION, token, "", "", Packet.ANSWER, NOW, null);
+        assertEquals(Packet.ANSWER, Packet.decode(tap.encode(), NOW).text);
+        assertNull(Packet.decode(tap.encode(), NOW + Packet.CALL_TTL));
+        assertNull(Packet.decode(new Packet(Packet.CALL_ACTION, token, "", "", "hangup", NOW, null).encode(), NOW));
+        assertNull(Packet.decode(new Packet("msg", "id", "", "", "", NOW, null, "", "", token).encode(), NOW));
+    }
 }

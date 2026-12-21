@@ -33,43 +33,52 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
                 .setAllowGeneratedReplies(false).build();
     }
 
+    static PendingIntent callAction(Context context, String node, Packet packet, String action) {
+        Uri identity = Uri.fromParts("wearbridge", packet.callToken, null);
+        Intent intent = new Intent(context, WatchReplyReceiver.class).setData(identity).setAction(action)
+                .putExtra("node", node).putExtra("expires", packet.expires());
+        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE);
+    }
+
     @Override public void onReceive(Context context, Intent intent) {
         String node = intent.getStringExtra("node");
         Uri identity = intent.getData();
-        Bundle results = RemoteInput.getResultsFromIntent(intent);
-        String text = results == null ? "" : Packet.crop(results.getCharSequence(INPUT), 500);
+        String action = intent.getAction();
+        boolean call = Packet.isCallAction(action);
+        Bundle results = call ? null : RemoteInput.getResultsFromIntent(intent);
+        String text = call ? action : results == null ? "" : Packet.crop(results.getCharSequence(INPUT), 500);
         if (node == null || identity == null || text.isEmpty()) return;
         String id = identity.getSchemeSpecificPart();
         String key = node + ":" + id;
         long now = System.currentTimeMillis();
         if (intent.getLongExtra("expires", 0) <= now) {
-            status(context, key, "Thông báo đã hết hạn.");
+            status(context, key, call, "Thông báo đã hết hạn.");
             return;
         }
-        Packet request = new Packet("reply", id, "", "", text, now, null);
+        Packet request = new Packet(call ? Packet.CALL_ACTION : "reply", id, "", "", text, now, null);
         final byte[] data;
         try {
             data = request.encode();
         } catch (JSONException e) {
-            status(context, key, "Không thể đóng gói câu trả lời.");
+            status(context, key, call, "Không thể đóng gói yêu cầu.");
             return;
         }
 
         Context app = context.getApplicationContext();
         Object attempt = new Object();
         if (PENDING.putIfAbsent(key, attempt) != null) return;
-        status(app, key, "Đang chuyển câu trả lời đến điện thoại…");
+        status(app, key, call, call ? "Đang chuyển thao tác cuộc gọi…" : "Đang chuyển câu trả lời đến điện thoại…");
         PendingResult async = goAsync();
         Runnable finish = async::finish;
         MAIN.postDelayed(finish, 7_000);
         MAIN.postDelayed(() -> {
             if (PENDING.remove(key, attempt)) {
-                status(app, key, "Chưa có xác nhận. Kiểm tra ứng dụng gốc trước khi thử lại.");
+                status(app, key, call, "Chưa có xác nhận. Kiểm tra ứng dụng gốc trước khi thử lại.");
             }
         }, 12_000);
         Wearable.getMessageClient(app).sendMessage(node, Packet.REPLY_PATH, data).addOnCompleteListener(task -> {
             if (!task.isSuccessful() && PENDING.remove(key, attempt)) {
-                status(app, key, "Chưa chuyển được yêu cầu đến điện thoại.");
+                status(app, key, call, "Chưa chuyển được yêu cầu đến điện thoại.");
             }
             if (MAIN.hasCallbacks(finish)) {
                 MAIN.removeCallbacks(finish);
@@ -82,22 +91,24 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
         MAIN.post(() -> {
             String key = node + ":" + packet.id;
             PENDING.remove(key);
+            boolean call = Packet.CALL_RECEIPT.equals(packet.kind);
             String text = switch (packet.text) {
-                case Packet.ACCEPTED -> "Điện thoại đã chuyển câu trả lời cho ứng dụng gốc.";
+                case Packet.ACCEPTED -> call ? "Điện thoại đã chuyển thao tác cho ứng dụng gọi."
+                        : "Điện thoại đã chuyển câu trả lời cho ứng dụng gốc.";
                 case Packet.UNAVAILABLE -> "Nguồn đã đổi, bị tắt hoặc thông báo đã hết hiệu lực.";
-                default -> "Điện thoại không thực hiện được thao tác trả lời.";
+                default -> "Điện thoại không thực hiện được thao tác.";
             };
-            status(context, key, text);
+            status(context, key, call, text);
         });
     }
 
-    private static void status(Context context, String key, String text) {
+    private static void status(Context context, String key, boolean call, String text) {
         WatchReceiver.last = text;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled()) return;
         WatchReceiver.channels(context);
         Notification notification = new Notification.Builder(context, WatchReceiver.REPLY_STATUS)
-                .setSmallIcon(R.drawable.ic_bridge).setContentTitle("Trả lời nhanh").setContentText(text)
+                .setSmallIcon(R.drawable.ic_bridge).setContentTitle(call ? "Thao tác cuộc gọi" : "Trả lời nhanh").setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text)).setOnlyAlertOnce(true)
                 .setLocalOnly(true).setAutoCancel(true).setTimeoutAfter(30_000).build();
         manager.notify("reply:" + key, 2, notification);
