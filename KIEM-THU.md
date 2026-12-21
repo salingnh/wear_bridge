@@ -39,8 +39,25 @@ Tắt chế độ chỉ chẩn đoán, bật từng nguồn khi thử. Cho ngư�
 | R05 | Messenger | Gửi chữ, gửi ảnh, gọi thoại/video, cúp, gửi trả lời từ đồng hồ nếu app nguồn có thao tác |
 | R06 | Facebook | Tạo một thông báo thử từ tài khoản phụ. Kiểm tiêu đề, chữ, ảnh nếu có. Với cuộc gọi/chat được Meta chuyển sang Messenger, ghi kết quả ở R05 |
 | R07 | Quyền và trạng thái | Thử màn hình khóa, tắt quyền thông báo trên Watch8, tắt một nguồn trên S24. Kiểm quyền riêng tư theo cài đặt thiết bị và xác nhận không chuyển sự kiện mới của nguồn đã tắt |
+| R08 | Hai lần gửi cùng ảnh | Trong cùng hội thoại R04 hoặc R05, gửi cùng một ảnh tổng hợp hai lần. Chờ thẻ đầu hiện rồi gửi lần hai. Xác nhận có hai thẻ nếu nguồn công bố hai tin riêng. Thử thêm hai lượt sát nhau, rồi cập nhật một tin để xác nhận thẻ của tin đó được cập nhật. |
 
-Ghi từng kết quả theo mẫu `mã ca | phiên bản One UI / Wear OS / app nguồn | PASS / FAIL / CHƯA CHẠY / NGUỒN KHÔNG CUNG CẤP | hiện tượng quan sát`. Nếu thiếu ảnh, bấm **Làm mới trạng thái** trên điện thoại và phân biệt **đọc được**, **có dấu hiệu ảnh nhưng không đọc được** và **không thấy**. Khi Android chỉ đưa dòng chữ báo có ảnh, Wear Bridge chỉ có dòng chữ để chuyển. Ghi riêng kết quả dùng chức năng Chia sẻ ảnh nếu cần.
+Ghi từng kết quả theo mẫu `mã ca | phiên bản One UI / Wear OS / app nguồn | PASS / FAIL / CHƯA CHẠY / NGUỒN KHÔNG CUNG CẤP | tên nguồn và nhãn trạng thái`. Khi thử ảnh, dùng đúng một ảnh tổng hợp cho mỗi nguồn, đợi thông báo trên điện thoại rồi bấm **Làm mới trạng thái** để đọc phần **ảnh**. Trên Watch8, kiểm tra thẻ mang badge Wear Bridge và bấm mở để xem chi tiết. Thử lần lượt hai nguồn để phân biệt dòng trạng thái mới với dòng cũ. Ghi riêng kết quả dùng chức năng Chia sẻ ảnh nếu cần.
+
+| Nhãn ảnh | Ý nghĩa |
+| --- | --- |
+| **không thấy** | Wear Bridge chưa nhận diện được ảnh trong payload Android. Dòng chữ báo có ảnh không xác nhận có tệp đính kèm. |
+| **bỏ qua phần ảnh khác** | Có phần ảnh ở bản ghi khác, nhưng phần đó chưa đủ điều kiện ghép với tin mới nhất. |
+| **kiểu ảnh/tệp không hỗ trợ** | Payload công bố kiểu tệp, biểu diễn ảnh hoặc loại URI mà Wear Bridge không đọc. |
+| **URI không có quyền đọc** | Android hoặc nhà cung cấp nội dung từ chối đọc URI ảnh đã nhận diện. |
+| **lỗi đọc/giải mã/kích thước** | Không đọc, giải mã hoặc nén được ảnh trong giới hạn. |
+| **bỏ qua do hàng đợi ảnh đầy** | Hàng đợi ảnh đã đầy. Thử lại một ảnh riêng lẻ. |
+| **đọc được** | Điện thoại đã tạo ảnh xem trước. Kiểm tra thêm trạng thái gửi và thẻ Wear Bridge trên Watch8. |
+
+Với R04 và R05, thử riêng ảnh đơn và ảnh có chú thích bằng dữ liệu giả. `BridgeListenerMessagingStylePhotoTest` kiểm tra cấu trúc Android gồm phần URI ảnh ngay trước chú thích, cùng timestamp và có định danh người gửi khớp. App bỏ qua ảnh thuộc người khác, timestamp khác hoặc có một bản ghi xen giữa ảnh và chú thích. Ảnh trên bản ghi mới nhất và BigPicture tiếp tục dùng đường đọc hiện tại. Bài thử dùng URI tổng hợp trong Robolectric, nên vẫn cần xác nhận quyền đọc URI và ảnh từ Zalo/Messenger trên Watch8 thật. [Android MessagingStyle](https://developer.android.com/reference/android/app/Notification.MessagingStyle#addMessage(android.app.Notification.MessagingStyle.Message))
+
+RC chuyển tiếp tin mới nhất mà listener quan sát trong mỗi lần đăng thông báo. Hai sự kiện có timestamp riêng hoặc có định danh người gửi khác rõ ràng trong cùng timestamp có thể tạo hai thẻ. Một lần gửi mà nguồn cập nhật từ chữ sang ảnh vẫn dùng cùng thẻ khi định danh tin khớp. Nếu nguồn chỉ công bố một tin hiện tại, Wear Bridge có thể chỉ thấy tin đó. Hàng đợi ảnh vẫn giữ giới hạn cũ.
+
+Ảnh xem trước gửi đi dùng JPEG chất lượng 85 ở tối đa 288 px cạnh dài. Khi cần, giảm kích thước qua 240, 192 hoặc 160 px và giữ nguyên chất lượng JPEG. Đồng hồ vẫn đọc preview cũ tới 320 px.
 
 ## 4. Kiểm tra trên máy phát triển
 

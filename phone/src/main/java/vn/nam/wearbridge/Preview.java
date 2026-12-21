@@ -1,5 +1,7 @@
 package vn.nam.wearbridge;
 
+import android.app.Notification;
+import android.app.Person;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -7,15 +9,21 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
-import android.app.Notification;
 import android.os.Bundle;
+import android.text.TextUtils;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
 final class Preview {
+    private static final int JPEG_QUALITY = 85;
+    private static final int[] OUTBOUND_EDGES = {288, 240, 192, 160};
     static final Preview NONE = new Preview("không thấy", null, false);
     static final Preview BUSY = new Preview("bỏ qua do hàng đợi ảnh đầy", null, true);
-    static final Preview UNREADABLE = new Preview("có dấu hiệu ảnh nhưng không đọc được", null, true);
+    static final Preview UNREADABLE = new Preview("lỗi đọc/giải mã/kích thước", null, true);
+    private static final Preview DENIED = new Preview("URI không có quyền đọc", null, true);
+    private static final Preview UNSUPPORTED = new Preview("kiểu ảnh/tệp không hỗ trợ", null, true);
+    private static final Preview UNSUPPORTED_HINT = new Preview(UNSUPPORTED.status, null, false);
+    private static final Preview IGNORED = new Preview("bỏ qua phần ảnh khác", null, false);
     final String status;
     final byte[] bytes;
     final boolean imageHint;
@@ -25,58 +33,116 @@ final class Preview {
 
     record Source(Uri uri, Object picture) {}
 
-    static Source source(Bundle extras, Notification.MessagingStyle.Message last) {
-        Uri uri = last == null ? null : last.getDataUri();
-        String mime = last == null ? null : last.getDataMimeType();
-        if (mime == null || !mime.startsWith("image/")) uri = null;
+    static Source source(Bundle extras, Notification.MessagingStyle.Message latest,
+            Notification.MessagingStyle.Message preceding) {
+        Uri uri = imageUri(latest);
         Object picture = extras.get("android.picture");
         if (picture == null) picture = extras.get("android.pictureIcon");
+        if (uri == null && picture == null) uri = groupedImageUri(latest, preceding);
         return uri == null && picture == null ? null : new Source(uri, picture);
     }
 
-    static Preview decode(Context c, Source source) {
-        byte[] result = read(c, source.uri());
-        if (result == null) {
-            Object picture = source.picture();
-            try {
-                if (picture instanceof Bitmap) result = encode((Bitmap) picture);
-                else if (picture instanceof Icon) {
-                    Icon icon = (Icon) picture;
-                    if (icon.getType() == Icon.TYPE_BITMAP || icon.getType() == Icon.TYPE_ADAPTIVE_BITMAP) {
-                        Drawable d = icon.loadDrawable(c);
-                        if (d instanceof BitmapDrawable) result = encode(((BitmapDrawable) d).getBitmap());
-                    } else if (icon.getType() == Icon.TYPE_URI || icon.getType() == Icon.TYPE_URI_ADAPTIVE_BITMAP) {
-                        result = read(c, icon.getUri());
-                    }
-                }
-            } catch (RuntimeException ignored) {}
-        }
-        return result == null ? UNREADABLE : new Preview("đọc được", result, true);
+    static Uri imageUri(Notification.MessagingStyle.Message message) {
+        if (message == null) return null;
+        String mime = message.getDataMimeType();
+        return mime != null && mime.startsWith("image/") ? message.getDataUri() : null;
     }
+
+    static Preview missing(Notification.MessagingStyle.Message latest, boolean hasOtherImage) {
+        if (latest != null && latest.getDataUri() != null) return UNSUPPORTED_HINT;
+        return hasOtherImage ? IGNORED : NONE;
+    }
+
+    private static Uri groupedImageUri(Notification.MessagingStyle.Message caption,
+            Notification.MessagingStyle.Message preceding) {
+        Uri uri = imageUri(preceding);
+        if (uri == null || caption == null || caption.getDataUri() != null || caption.getDataMimeType() != null
+                || caption.getText() == null || TextUtils.getTrimmedLength(caption.getText()) == 0
+                || preceding.getTimestamp() != caption.getTimestamp()) return null;
+        return sameSender(caption.getSenderPerson(), preceding.getSenderPerson()) ? uri : null;
+    }
+
+    private static boolean sameSender(Person first, Person second) {
+        if (first == null || second == null) return false;
+        String firstKey = identity(first.getKey());
+        String secondKey = identity(second.getKey());
+        String firstUri = identity(first.getUri());
+        String secondUri = identity(second.getUri());
+        if (firstUri != null && secondUri != null && !firstUri.equals(secondUri)) return false;
+        // An app key takes precedence. Display names alone can identify different people.
+        if (firstKey != null || secondKey != null) return firstKey != null && firstKey.equals(secondKey);
+        return firstUri != null && firstUri.equals(secondUri);
+    }
+
+    private static String identity(String value) {
+        return value == null || value.trim().isEmpty() ? null : value;
+    }
+
+    static Preview decode(Context c, Source source) {
+        Preview fromUri = readUri(c, source.uri());
+        if (fromUri.bytes != null || source.picture() == null) return fromUri;
+        Preview fromPicture = readPicture(c, source.picture());
+        if (fromPicture.bytes != null || fromUri == NONE) return fromPicture;
+        if (fromUri == DENIED || fromPicture == DENIED) return DENIED;
+        return fromPicture == UNREADABLE ? fromPicture : fromUri;
+    }
+
+    private static Preview readPicture(Context c, Object picture) {
+        try {
+            if (picture instanceof Bitmap bitmap) return encoded(bitmap);
+            if (picture instanceof Icon icon) {
+                if (icon.getType() == Icon.TYPE_BITMAP || icon.getType() == Icon.TYPE_ADAPTIVE_BITMAP) {
+                    Drawable drawable = icon.loadDrawable(c);
+                    return drawable instanceof BitmapDrawable bitmap ? encoded(bitmap.getBitmap()) : UNREADABLE;
+                }
+                if (icon.getType() == Icon.TYPE_URI || icon.getType() == Icon.TYPE_URI_ADAPTIVE_BITMAP) {
+                    return icon.getUri() == null ? UNREADABLE : readUri(c, icon.getUri());
+                }
+            }
+        } catch (RuntimeException ignored) {
+            return UNREADABLE;
+        }
+        return UNSUPPORTED;
+    }
+
     static byte[] read(Context c, Uri uri) {
-        if (uri == null || !"content".equals(uri.getScheme())) return null;
+        return readUri(c, uri).bytes;
+    }
+
+    private static Preview readUri(Context c, Uri uri) {
+        if (uri == null) return NONE;
+        if (!"content".equals(uri.getScheme())) return UNSUPPORTED;
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inJustDecodeBounds = true;
         try {
             try (InputStream in = c.getContentResolver().openInputStream(uri)) {
-                if (in == null) return null;
+                if (in == null) return UNREADABLE;
                 BitmapFactory.decodeStream(in, null, opts);
             }
             int edge = Math.max(opts.outWidth, opts.outHeight);
-            if (edge <= 0 || edge > 32768 || (long)opts.outWidth * opts.outHeight > 120_000_000L) return null;
+            if (edge <= 0 || edge > 32768 || (long)opts.outWidth * opts.outHeight > 120_000_000L) return UNREADABLE;
             opts.inJustDecodeBounds = false;
             opts.inSampleSize = sampleSize(edge);
             try (InputStream in = c.getContentResolver().openInputStream(uri)) {
-                if (in == null) return null;
+                if (in == null) return UNREADABLE;
                 Bitmap decoded = BitmapFactory.decodeStream(in, null, opts);
-                if (decoded == null) return null;
+                if (decoded == null) return UNREADABLE;
                 try {
-                    return encode(decoded);
+                    return encoded(decoded);
                 } finally {
                     decoded.recycle();
                 }
             }
-        } catch (Exception ignored) { return null; }
+        } catch (SecurityException ignored) {
+            return DENIED;
+        } catch (Exception ignored) {
+            return UNREADABLE;
+        }
+    }
+
+    private static Preview encoded(Bitmap bitmap) {
+        byte[] jpeg = encode(bitmap);
+        return jpeg == null ? UNREADABLE : new Preview("đọc được", jpeg, true);
     }
 
     static int sampleSize(int edge) {
@@ -90,7 +156,7 @@ final class Preview {
         int edge = Math.max(src.getWidth(), src.getHeight());
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         int previousEdge = 0;
-        for (int target : new int[]{Packet.MAX_PREVIEW_EDGE, 240, 160, 112}) {
+        for (int target : OUTBOUND_EDGES) {
             int outputEdge = Math.min(edge, target);
             if (outputEdge == previousEdge) continue;
             previousEdge = outputEdge;
@@ -99,7 +165,7 @@ final class Preview {
                     Math.max(1, (int) (src.getHeight() * ratio)), true);
             out.reset();
             try {
-                if (bitmap.compress(Bitmap.CompressFormat.JPEG, 72, out) && out.size() <= Packet.MAX_IMAGE) {
+                if (bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out) && out.size() <= Packet.MAX_IMAGE) {
                     return out.toByteArray();
                 }
             } finally {

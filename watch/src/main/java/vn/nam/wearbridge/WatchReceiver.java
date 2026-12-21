@@ -18,6 +18,12 @@ public final class WatchReceiver extends WearableListenerService {
     private static final LinkedHashMap<String, Long> WATERMARK = new LinkedHashMap<String, Long>(40, .75f, true) {
         @Override protected boolean removeEldestEntry(java.util.Map.Entry<String,Long> e) { return size() > 160; }
     };
+    private record ReplyPosition(long time, PendingIntent action) {}
+    private static final LinkedHashMap<String, ReplyPosition> REPLIES = new LinkedHashMap<>(40, .75f, true) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, ReplyPosition> entry) {
+            return size() > 160;
+        }
+    };
     static void channels(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         NotificationChannel calls = new NotificationChannel(CALL, "Cuộc gọi chuyển tiếp", NotificationManager.IMPORTANCE_HIGH);
@@ -34,7 +40,7 @@ public final class WatchReceiver extends WearableListenerService {
         show(this, message.getSourceNodeId(), message.getData());
     }
 
-    static void show(Context context, String source, byte[] data) {
+    static synchronized void show(Context context, String source, byte[] data) {
         try {
             Packet p = Packet.decode(data, System.currentTimeMillis());
             if (p == null) return;
@@ -44,11 +50,9 @@ public final class WatchReceiver extends WearableListenerService {
             }
             if ("reply".equals(p.kind)) return;
             String id = source + ":" + p.id;
-            synchronized (WATERMARK) {
-                long older = WATERMARK.containsKey(id) ? WATERMARK.get(id) : 0L;
-                if (p.time < older || (p.time == older && !"clear".equals(p.kind))) return;
-                WATERMARK.put(id, p.time);
-            }
+            long older = WATERMARK.getOrDefault(id, 0L);
+            if (p.time < older || (p.time == older && !"clear".equals(p.kind))) return;
+            WATERMARK.put(id, p.time);
             NotificationManager nm = context.getSystemService(NotificationManager.class);
             if ("clear".equals(p.kind)) {
                 nm.cancel(id, 1); last = "Đã nhận trạng thái kết thúc."; return;
@@ -75,13 +79,32 @@ public final class WatchReceiver extends WearableListenerService {
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
                 .setCategory(call ? Notification.CATEGORY_CALL : Notification.CATEGORY_MESSAGE)
                 .setLocalOnly(true).setOnlyAlertOnce(true).setTimeoutAfter(remaining);
-            if (!p.replyToken.isEmpty()) n.addAction(WatchReplyReceiver.action(context, source, p));
+            Notification.Action reply = replyAction(context, source, p);
+            if (reply != null) n.addAction(reply);
             Bitmap image = !call ? decodePreview(p.jpeg) : null;
             if (image != null) n.setStyle(new Notification.BigPictureStyle().bigPicture(image).setSummaryText(line));
             else if (!call) n.setStyle(new Notification.BigTextStyle().bigText(line));
             nm.notify(id,1,n.build());
             last = call ? "Đã nhận cuộc gọi." : image != null ? "Đã nhận tin kèm ảnh." : "Đã nhận tin chữ.";
         } catch (Exception ignored) { last = "Bỏ qua sự kiện không hợp lệ."; }
+    }
+
+    private static Notification.Action replyAction(Context context, String source, Packet packet) {
+        if (packet.scope.isEmpty()) {
+            return packet.replyToken.isEmpty() ? null : WatchReplyReceiver.action(context, source, packet);
+        }
+        String scope = source + ":" + packet.scope;
+        ReplyPosition previous = REPLIES.get(scope);
+        if (previous != null && packet.time < previous.time()) return null;
+        Notification.Action next = packet.replyToken.isEmpty() ? null
+                : WatchReplyReceiver.action(context, source, packet);
+        PendingIntent action = next == null ? null : next.actionIntent;
+        // Revoking the old action never re-posts an already dismissed notification.
+        if (previous != null && previous.action() != null && !previous.action().equals(action)) {
+            previous.action().cancel();
+        }
+        REPLIES.put(scope, new ReplyPosition(packet.time, action));
+        return next;
     }
     static Bitmap decodePreview(byte[] data) {
         if (data == null) return null;

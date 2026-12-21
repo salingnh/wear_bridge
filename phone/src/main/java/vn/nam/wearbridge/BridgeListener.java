@@ -11,9 +11,13 @@ import android.os.Bundle;
 import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -71,30 +75,97 @@ public final class BridgeListener extends NotificationListenerService {
     }
 
     private record Message(PhoneState.Source source, boolean fixture, Object connection, long postTime,
-            long time, long admittedAtOverload, String name, String body, long messageTime,
-            PendingIntent replyIntent) {}
+            long time, long admittedAtOverload, long epoch, String name, String body,
+            long sourceTime, SenderId senderId, PendingIntent replyIntent) {}
+
+    private record SenderId(Integer key, Integer uri) {
+        static SenderId from(Person person) {
+            return person == null ? new SenderId(null, null)
+                    : new SenderId(identity(person.getKey()), identity(person.getUri()));
+        }
+
+        private static Integer identity(String value) {
+            return value == null || value.trim().isEmpty() ? null : value.hashCode();
+        }
+
+        boolean distinctFrom(SenderId other) {
+            if (key != null && other.key != null) return !key.equals(other.key);
+            return uri != null && other.uri != null && !uri.equals(other.uri);
+        }
+
+        boolean hasIdentity() { return key != null || uri != null; }
+    }
 
     private static final class Delivery {
         volatile boolean started;
     }
 
-    private static final class State {
-        boolean ringing;
-        volatile long callTime;
+    private static final class MessageSlot {
+        final String id = UUID.randomUUID().toString();
+        long sourceTime;
+        SenderId sender;
         volatile long revision;
         Integer fingerprint;
-        final String id = UUID.randomUUID().toString();
-        String replyToken = "";
-        long lastTime, postTime;
-        Runnable pendingPreview;
         Delivery delivery;
+        String replyToken = "";
+        PendingIntent replyIntent;
+        long postTime, replyUntil, replySourceTime;
+        SenderId replySender;
 
-        long now() { return lastTime = Math.max(System.currentTimeMillis(), lastTime + 1); }
+        MessageSlot(long sourceTime, SenderId sender) {
+            this.sourceTime = sourceTime;
+            this.sender = sender;
+        }
+
         synchronized long advance() { return ++revision; }
         synchronized boolean startDelivery(long expectedRevision, Delivery attempt) {
             if (revision != expectedRevision) return false;
             attempt.started = true;
             return true;
+        }
+    }
+
+    private static final class State {
+        boolean ringing;
+        volatile long callTime;
+        Integer callFingerprint;
+        final String id = UUID.randomUUID().toString();
+        long lastTime;
+        volatile long messageEpoch;
+        volatile MessageSlot latest;
+        final Map<MessageSlot, Runnable> pendingPreviews = new HashMap<>();
+        final List<SenderId> previousSenders = new ArrayList<>();
+
+        long now() { return lastTime = Math.max(System.currentTimeMillis(), lastTime + 1); }
+        synchronized void advanceMessageEpoch() { messageEpoch++; }
+        synchronized boolean startMessage(long epoch, MessageSlot slot, long revision, Delivery delivery) {
+            return messageEpoch == epoch && slot.startDelivery(revision, delivery);
+        }
+
+        MessageSlot observe(long time, SenderId sender) {
+            if (latest == null) return latest = new MessageSlot(time, sender);
+            if (time == 0) return previousSenders.isEmpty() ? latest : null;
+            if (latest.sourceTime == 0) {
+                latest.sourceTime = time;
+                latest.sender = sender;
+                return latest;
+            }
+            if (time < latest.sourceTime) return null;
+            if (time > latest.sourceTime) {
+                previousSenders.clear();
+                return latest = new MessageSlot(time, sender);
+            }
+            for (SenderId previous : previousSenders) {
+                // With multiple proven senders at the same time, an ambiguous replay must stay out.
+                if (!sender.distinctFrom(previous)) return null;
+            }
+            if (!sender.distinctFrom(latest.sender)) {
+                if (!latest.sender.hasIdentity()) latest.sender = sender;
+                return latest;
+            }
+            if (previousSenders.size() >= 16) return null;
+            previousSenders.add(latest.sender);
+            return latest = new MessageSlot(time, sender);
         }
     }
 
@@ -185,24 +256,33 @@ public final class BridgeListener extends NotificationListenerService {
         packetSender.send(getApplicationContext(), packet, stillCurrent);
     }
 
-    private long invalidatePreview(State state) {
-        long revision = state.advance();
-        if (state.pendingPreview != null) {
-            images.remove(state.pendingPreview);
-            state.pendingPreview = null;
-        }
+    private long invalidatePreview(State state, MessageSlot slot) {
+        long revision = slot.advance();
+        Runnable pending = state.pendingPreviews.remove(slot);
+        if (pending != null) images.remove(pending);
         return revision;
     }
 
+    private void invalidateMessages(State state) {
+        state.advanceMessageEpoch();
+        state.pendingPreviews.values().forEach(images::remove);
+        state.pendingPreviews.clear();
+        if (state.latest != null) {
+            state.latest.replyToken = "";
+            state.latest.replyIntent = null;
+            state.latest.delivery = null;
+        }
+    }
+
     private void retire(State state) {
-        invalidatePreview(state);
+        invalidateMessages(state);
         if (state.ringing) endCall(state);
     }
 
     private void endCall(State state) {
         state.callTime = 0;
         state.ringing = false;
-        state.fingerprint = null;
+        state.callFingerprint = null;
         send(new Packet("clear", state.id, "", "", "", state.now(), null), () -> true);
     }
 
@@ -213,7 +293,6 @@ public final class BridgeListener extends NotificationListenerService {
                 || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
         Bundle extras = notification.extras;
         State state = items.computeIfAbsent(sbn.getKey(), key -> new State());
-        long revision = invalidatePreview(state);
         String title = Packet.crop(extras.getCharSequence(Notification.EXTRA_TITLE), 120);
         String body = Packet.crop(extras.getCharSequence(Notification.EXTRA_TEXT), 500);
         if (body.isEmpty()) body = Packet.crop(extras.getCharSequence(Notification.EXTRA_BIG_TEXT), 500);
@@ -237,10 +316,10 @@ public final class BridgeListener extends NotificationListenerService {
             if (caller.isEmpty() && !title.equalsIgnoreCase(source.label) && !genericCallTitle(title)) caller = title;
             PhoneState.lastProbe = source.label + " · Cuộc gọi đến · tên/số: " + (caller.isEmpty() ? "không thấy" : "có");
             int fingerprint = Objects.hash("call", caller);
-            if (state.ringing && Objects.equals(state.fingerprint, fingerprint)) return;
+            if (state.ringing && Objects.equals(state.callFingerprint, fingerprint)) return;
+            invalidateMessages(state);
             state.ringing = true;
-            state.replyToken = "";
-            state.fingerprint = forwarding(source, fixture, session) ? fingerprint : null;
+            state.callFingerprint = forwarding(source, fixture, session) ? fingerprint : null;
             long callTime = state.now();
             state.callTime = callTime;
             send(new Packet("call", state.id, source.label, caller, "", callTime, null),
@@ -250,59 +329,69 @@ public final class BridgeListener extends NotificationListenerService {
         boolean wasRinging = state.ringing;
         if (wasRinging) endCall(state);
         if (callEvent || wasRinging || source == PhoneState.Source.PHONE) {
-            state.replyToken = "";
+            invalidateMessages(state);
             return;
         }
 
-        Notification.MessagingStyle.Message message = lastMessage(extras);
+        MessageParts parts = latestMessageParts(extras);
+        Notification.MessagingStyle.Message message = parts.latest();
         Notification.Action action = replyAction(notification);
         boolean messageStyle = "android.app.Notification$MessagingStyle".equals(extras.getString(Notification.EXTRA_TEMPLATE));
         boolean attachment = extras.containsKey(Notification.EXTRA_PICTURE) || extras.containsKey("android.pictureIcon");
         boolean social = source == PhoneState.Source.FACEBOOK && (notification.flags & Notification.FLAG_ONGOING_EVENT) == 0;
         if (message == null && !messageStyle && !Notification.CATEGORY_MESSAGE.equals(notification.category)
                 && action == null && !attachment && !social) {
-            state.replyToken = "";
+            invalidateMessages(state);
             return;
         }
         if (message != null && message.getSenderPerson() == null) {
             // MessagingStyle uses a null sender for a message written by the local user.
-            state.replyToken = "";
+            invalidateMessages(state);
             return;
         }
+        long sourceTime = sourceTime(message);
+        SenderId senderId = senderId(message);
+        MessageSlot slot = state.observe(sourceTime, senderId);
+        if (slot == null) return;
+        long revision = invalidatePreview(state, slot);
         if (message != null && message.getText() != null) body = Packet.crop(message.getText(), 500);
         Person sender = message == null ? null : message.getSenderPerson();
         String name = sender == null ? title : Packet.crop(sender.getName(), 120);
         if (name.isEmpty()) name = title;
         if (name.equalsIgnoreCase(source.label)) name = "";
         Message summary = new Message(source, fixture, session, sbn.getPostTime(), state.now(),
-                admittedAtOverload, name, body, message == null ? 0L : message.getTimestamp(),
+                admittedAtOverload, state.messageEpoch, name, body, sourceTime, senderId,
                 action == null ? null : action.actionIntent);
-        Preview.Source attachmentSource = Preview.source(extras, message);
+        Preview.Source attachmentSource = Preview.source(extras, message, parts.preceding());
         if (attachmentSource == null) {
-            publishMessage(state, revision, summary, Preview.NONE);
+            publishMessage(state, slot, revision, summary, Preview.missing(message, parts.hasOtherImage()));
             return;
         }
         Runnable decode = () -> {
-            Preview preview = currentPreview(state, revision, summary) ? readPreview(attachmentSource) : null;
+            Preview preview = currentPreview(state, slot, revision, summary) ? readPreview(attachmentSource) : null;
             enqueue(() -> {
-                if (state.revision != revision || connection != session) return;
-                state.pendingPreview = null;
-                if (preview != null && currentPreview(state, revision, summary)) {
-                    publishMessage(state, revision, summary, preview);
+                if (!currentMessage(state, slot, revision, summary)) return;
+                state.pendingPreviews.remove(slot);
+                if (preview != null && currentPreview(state, slot, revision, summary)) {
+                    publishMessage(state, slot, revision, summary, preview);
                 }
             });
         };
-        state.pendingPreview = decode;
+        state.pendingPreviews.put(slot, decode);
         try {
             images.execute(decode);
         } catch (RejectedExecutionException e) {
-            state.pendingPreview = null;
-            publishMessage(state, revision, summary, Preview.BUSY);
+            state.pendingPreviews.remove(slot);
+            publishMessage(state, slot, revision, summary, Preview.BUSY);
         }
     }
 
-    private boolean currentPreview(State state, long revision, Message message) {
-        return state.revision == revision && connection == message.connection()
+    private boolean currentMessage(State state, MessageSlot slot, long revision, Message message) {
+        return state.messageEpoch == message.epoch() && slot.revision == revision && connection == message.connection();
+    }
+
+    private boolean currentPreview(State state, MessageSlot slot, long revision, Message message) {
+        return currentMessage(state, slot, revision, message)
                 && postOverload.get() == message.admittedAtOverload()
                 && message.time() + Packet.MESSAGE_TTL > System.currentTimeMillis();
     }
@@ -315,40 +404,48 @@ public final class BridgeListener extends NotificationListenerService {
         }
     }
 
-    private void publishMessage(State state, long revision, Message message, Preview image) {
+    private void publishMessage(State state, MessageSlot slot, long revision, Message message, Preview image) {
         if (!allowed(message.source(), message.fixture())) return;
         String body = message.body();
-        PhoneState.lastProbe = message.source().label + " · chữ: " + (body.isEmpty() ? "không thấy" : "có")
-                + " · ảnh: " + image.status + " · trả lời: " + (message.replyIntent() == null ? "không thấy" : "có");
+        boolean latest = state.latest == slot;
+        if (latest) {
+            PhoneState.lastProbe = message.source().label + " · chữ: " + (body.isEmpty() ? "không thấy" : "có")
+                    + " · ảnh: " + image.status + " · trả lời: " + (message.replyIntent() == null ? "không thấy" : "có");
+        }
         if (image.imageHint && image.bytes == null) {
             String fallback = "Mở ảnh trên điện thoại.";
             body = body.isEmpty() ? fallback : Packet.crop(body, 480 - fallback.length()) + "\n" + fallback;
         }
         if (body.isEmpty() && image.bytes == null) {
-            state.replyToken = "";
+            slot.replyToken = "";
             return;
         }
 
-        int fingerprint = Objects.hash(message.name(), body, message.messageTime(),
-                Arrays.hashCode(image.bytes), message.replyIntent());
-        state.postTime = message.postTime();
+        PendingIntent reply = latest ? message.replyIntent() : null;
+        int fingerprint = Objects.hash(message.name(), body, Arrays.hashCode(image.bytes), reply);
+        slot.postTime = message.postTime();
+        slot.replySourceTime = message.sourceTime();
+        slot.replySender = message.senderId();
         if (!forwarding(message.source(), message.fixture(), message.connection())) {
-            state.fingerprint = null;
-            state.replyToken = "";
+            slot.fingerprint = null;
+            slot.replyToken = "";
+            slot.replyIntent = null;
             return;
         }
-        boolean unchanged = Objects.equals(state.fingerprint, fingerprint);
-        if (unchanged && state.delivery != null && state.delivery.started) return;
-        state.fingerprint = fingerprint;
-        if (!unchanged && message.replyIntent() != null) state.replyToken = UUID.randomUUID().toString();
-        if (message.replyIntent() == null) state.replyToken = "";
+        boolean unchanged = Objects.equals(slot.fingerprint, fingerprint);
+        if (unchanged && slot.delivery != null && slot.delivery.started) return;
+        slot.fingerprint = fingerprint;
+        if (reply == null) slot.replyToken = "";
+        else if (!unchanged || slot.replyToken.isEmpty()) slot.replyToken = UUID.randomUUID().toString();
+        slot.replyIntent = reply;
+        slot.replyUntil = message.time() + Packet.MESSAGE_TTL;
         Delivery delivery = new Delivery();
-        state.delivery = delivery;
-        send(new Packet("msg", state.id, message.source().label, message.name(), body,
-                message.time(), image.bytes, state.replyToken),
+        slot.delivery = delivery;
+        send(new Packet("msg", slot.id, message.source().label, message.name(), body,
+                message.time(), image.bytes, slot.replyToken, state.id),
                 () -> forwarding(message.source(), message.fixture(), message.connection())
                         && (image.bytes == null || postOverload.get() == message.admittedAtOverload())
-                        && state.startDelivery(revision, delivery));
+                        && state.startMessage(message.epoch(), slot, revision, delivery));
     }
 
     private static boolean nonIncoming(String text) {
@@ -375,14 +472,37 @@ public final class BridgeListener extends NotificationListenerService {
         return "";
     }
 
-    private static Notification.MessagingStyle.Message lastMessage(Bundle extras) {
+    private record MessageParts(Notification.MessagingStyle.Message latest,
+            Notification.MessagingStyle.Message preceding, boolean hasOtherImage) {}
+
+    private static long sourceTime(Notification.MessagingStyle.Message message) {
+        return message == null ? 0 : Math.max(0, message.getTimestamp());
+    }
+
+    private static SenderId senderId(Notification.MessagingStyle.Message message) {
+        return SenderId.from(message == null ? null : message.getSenderPerson());
+    }
+
+    private static MessageParts latestMessageParts(Bundle extras) {
         Parcelable[] history = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
-        if (history == null) return null;
+        if (history == null) return new MessageParts(null, null, false);
         Notification.MessagingStyle.Message newest = null;
-        for (Notification.MessagingStyle.Message message : Notification.MessagingStyle.Message.getMessagesFromBundleArray(history)) {
-            if (newest == null || message.getTimestamp() >= newest.getTimestamp()) newest = message;
+        Notification.MessagingStyle.Message preceding = null;
+        Notification.MessagingStyle.Message previous = null;
+        boolean hasOtherImage = false;
+        var messages = Notification.MessagingStyle.Message.getMessagesFromBundleArray(history);
+        for (Notification.MessagingStyle.Message message : messages) {
+            if (newest == null || message.getTimestamp() >= newest.getTimestamp()) {
+                hasOtherImage |= Preview.imageUri(newest) != null;
+                newest = message;
+                preceding = previous;
+            } else {
+                hasOtherImage |= Preview.imageUri(message) != null;
+            }
+            previous = message;
         }
-        return newest;
+        // Parsing can skip invalid entries, so adjacency is reliable only if every part parsed.
+        return new MessageParts(newest, messages.size() == history.length ? preceding : null, hasOtherImage);
     }
 
     private static Notification.Action replyAction(Notification notification) {
@@ -430,10 +550,17 @@ public final class BridgeListener extends NotificationListenerService {
         try {
             for (StatusBarNotification sbn : getActiveNotifications()) {
                 State state = items.get(sbn.getKey());
-                if (state == null || !request.id.equals(state.replyToken) || state.postTime != sbn.getPostTime()
-                        || state.lastTime + Packet.MESSAGE_TTL <= now || !forwarding(sbn)) continue;
-                Notification.Action action = replyAction(sbn.getNotification());
-                if (action == null || (Build.VERSION.SDK_INT >= 31 && action.isAuthenticationRequired())) return Packet.UNAVAILABLE;
+                MessageSlot slot = state == null ? null : state.latest;
+                if (slot == null || !request.id.equals(slot.replyToken) || slot.postTime != sbn.getPostTime()
+                        || slot.replyUntil <= now || !forwarding(sbn)) continue;
+                Notification active = sbn.getNotification();
+                if (active == null || active.extras == null) continue;
+                Notification.MessagingStyle.Message latest = latestMessageParts(active.extras).latest();
+                if (slot.replySourceTime != sourceTime(latest) || slot.replySender.distinctFrom(senderId(latest))
+                        || (latest != null && latest.getSenderPerson() == null)) continue;
+                Notification.Action action = replyAction(active);
+                if (action == null || !action.actionIntent.equals(slot.replyIntent)
+                        || (Build.VERSION.SDK_INT >= 31 && action.isAuthenticationRequired())) return Packet.UNAVAILABLE;
                 RemoteInput input = freeForm(action);
                 Bundle result = new Bundle();
                 result.putCharSequence(input.getResultKey(), request.text);
@@ -441,7 +568,7 @@ public final class BridgeListener extends NotificationListenerService {
                 RemoteInput.addResultsToIntent(new RemoteInput[]{input}, fillIn, result);
                 RemoteInput.setResultsSource(fillIn, RemoteInput.SOURCE_FREE_FORM_INPUT);
                 action.actionIntent.send(this, 0, fillIn);
-                acceptedReplies.put(request.id, state.lastTime + Packet.MESSAGE_TTL);
+                acceptedReplies.put(request.id, slot.replyUntil);
                 return Packet.ACCEPTED;
             }
             return Packet.UNAVAILABLE;

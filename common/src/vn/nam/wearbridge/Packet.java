@@ -12,7 +12,7 @@ final class Packet {
     static final int LIMIT = 48_000, MAX_IMAGE = 28_000;
     static final int MAX_PREVIEW_EDGE = 320;
     static final long CALL_TTL = 30_000L, MESSAGE_TTL = 300_000L;
-    final String kind, id, app, sender, text;
+    final String kind, id, app, sender, text, scope;
     final long time;
     final byte[] jpeg;
     final String replyToken;
@@ -20,6 +20,10 @@ final class Packet {
         this(kind, id, app, sender, text, time, jpeg, "");
     }
     Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg, String replyToken) {
+        this(kind, id, app, sender, text, time, jpeg, replyToken, "");
+    }
+    Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg, String replyToken,
+            String scope) {
         this.kind = kind;
         this.id = crop(id, 100);
         this.app = crop(app, 40);
@@ -28,6 +32,7 @@ final class Packet {
         this.time = time;
         this.jpeg = jpeg != null && jpeg.length <= MAX_IMAGE ? jpeg : null;
         this.replyToken = replyToken;
+        this.scope = scope;
     }
     static String crop(CharSequence s, int limit) {
         if (s == null) return "";
@@ -44,6 +49,7 @@ final class Packet {
             .put("app", app).put("from", sender).put("text", text).put("at", time);
         if (jpeg != null) o.put("img", Base64.getEncoder().encodeToString(jpeg));
         if (!replyToken.isEmpty()) o.put("reply", replyToken);
+        if (!scope.isEmpty()) o.put("scope", scope);
         byte[] bytes = o.toString().getBytes(StandardCharsets.UTF_8);
         if (bytes.length > LIMIT) throw new JSONException("Too large");
         return bytes;
@@ -55,9 +61,10 @@ final class Packet {
         if (o.optInt("v") != 2 || id.isEmpty() || id.length() > 100) return null;
         String reply = o.optString("reply");
         String body = o.optString("text");
+        String scope = "msg".equals(kind) ? o.optString("scope") : "";
         switch (kind) {
             case "msg":
-                if (!reply.isEmpty() && !validToken(reply)) return null;
+                if ((!reply.isEmpty() && !validToken(reply)) || (!scope.isEmpty() && !validToken(scope))) return null;
                 break;
             case "reply":
                 if (!validToken(id) || body.trim().isEmpty() || body.length() > 500 || !reply.isEmpty()) return null;
@@ -80,7 +87,7 @@ final class Packet {
         if ("msg".equals(kind) && !img.isEmpty() && img.length() <= 38_000) {
             try { jpeg = Base64.getDecoder().decode(img); } catch (IllegalArgumentException ignored) {}
         }
-        Packet p = new Packet(kind, id, o.optString("app"), o.optString("from"), body, at, jpeg, reply);
+        Packet p = new Packet(kind, id, o.optString("app"), o.optString("from"), body, at, jpeg, reply, scope);
         return p.expires() <= now ? null : p;
     }
     private static boolean validToken(String value) {

@@ -1,0 +1,107 @@
+package vn.nam.wearbridge;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.service.notification.StatusBarNotification;
+import java.io.ByteArrayOutputStream;
+import java.util.Arrays;
+import java.util.UUID;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, manifest = Config.NONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public final class WatchMessageIdentityTest {
+    private final String node = UUID.randomUUID().toString();
+    private final String scope = UUID.randomUUID().toString();
+    private final long time = System.currentTimeMillis() - 100;
+    private Context context;
+    private NotificationManager manager;
+
+    @Before public void setUp() {
+        context = RuntimeEnvironment.getApplication();
+        manager = context.getSystemService(NotificationManager.class);
+        shadowOf(manager).setNotificationsEnabled(true);
+    }
+
+    @Test public void sameJpegForDistinctIdsHasTwoCardsAndReplayCannotRestoreDismissedCard() throws Exception {
+        byte[] jpeg = DemoImage.jpeg();
+        Packet first = message("first", time, jpeg, UUID.randomUUID().toString());
+        Packet second = message("second", time + 1, jpeg, UUID.randomUUID().toString());
+        show(first);
+        PendingIntent oldReply = card("first").actions[0].actionIntent;
+        show(second);
+        assertEquals(2, cards());
+        assertTrue(shadowOf(oldReply).isCanceled());
+        assertFalse(shadowOf(card("second").actions[0].actionIntent).isCanceled());
+
+        manager.cancel(node + ":first", 1);
+        show(first);
+        assertEquals(1, cards());
+        assertNull(card("first"));
+    }
+
+    @Test public void photoEnrichmentReplacesTextCardAndOldRevisionCannotUndoIt() throws Exception {
+        Packet text = message("same", time, null, "");
+        Packet photo = message("same", time + 1, DemoImage.jpeg(), "");
+        show(text);
+        show(photo);
+        show(text);
+        assertEquals(1, cards());
+        assertEquals(Notification.BigPictureStyle.class.getName(),
+                card("same").extras.getString(Notification.EXTRA_TEMPLATE));
+    }
+
+    @Test public void olderFirstDeliveryKeepsItsPhotoCardButCannotAddAnAction() throws Exception {
+        show(message("newer", time + 1, null, UUID.randomUUID().toString()));
+        show(message("older", time, DemoImage.jpeg(), UUID.randomUUID().toString()));
+        assertEquals(2, cards());
+        assertEquals(Notification.BigPictureStyle.class.getName(),
+                card("older").extras.getString(Notification.EXTRA_TEMPLATE));
+        assertTrue(card("older").actions == null || card("older").actions.length == 0);
+    }
+
+    @Test public void legacyPacketWithoutScopeStillAcceptsA320PixelPreview() throws Exception {
+        Bitmap bitmap = Bitmap.createBitmap(320, 160, Bitmap.Config.ARGB_8888);
+        ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
+        try {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 72, jpeg));
+        } finally {
+            bitmap.recycle();
+        }
+        show(new Packet("msg", "legacy", "Test", "Fixture", "Text", time, jpeg.toByteArray()));
+        assertEquals(1, cards());
+        assertEquals(Notification.BigPictureStyle.class.getName(),
+                card("legacy").extras.getString(Notification.EXTRA_TEMPLATE));
+    }
+
+    private Packet message(String id, long at, byte[] jpeg, String replyToken) {
+        return new Packet("msg", id, "Test", "Fixture", "Text", at, jpeg, replyToken, scope);
+    }
+
+    private void show(Packet packet) throws Exception {
+        WatchReceiver.show(context, node, packet.encode());
+    }
+
+    private int cards() {
+        return (int) Arrays.stream(manager.getActiveNotifications())
+                .map(StatusBarNotification::getTag).filter(tag -> tag != null && tag.startsWith(node + ":")).count();
+    }
+
+    private Notification card(String id) {
+        return Arrays.stream(manager.getActiveNotifications())
+                .filter(entry -> (node + ":" + id).equals(entry.getTag()))
+                .map(StatusBarNotification::getNotification).findFirst().orElse(null);
+    }
+}

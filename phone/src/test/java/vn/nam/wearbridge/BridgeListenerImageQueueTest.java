@@ -5,6 +5,7 @@ import android.app.Person;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.UserHandle;
 import android.service.notification.StatusBarNotification;
 import java.util.ArrayList;
@@ -73,6 +74,7 @@ public final class BridgeListenerImageQueueTest {
         Packet fallback = next("msg");
         assertEquals("overflow\nMở ảnh trên điện thoại.", fallback.text);
         assertNull(fallback.jpeg);
+        assertTrue(PhoneState.lastProbe.contains(" · ảnh: bỏ qua do hàng đợi ảnh đầy · "));
 
         listener.onNotificationRemoved(incoming);
         Packet clear = next("clear");
@@ -131,6 +133,53 @@ public final class BridgeListenerImageQueueTest {
         assertFalse(pending.stillCurrent().getAsBoolean());
     }
 
+    @Test public void sameJpegInTwoMessageSendsGetsTwoIdsButReplaysKeepOneAlert() throws Exception {
+        long time = System.currentTimeMillis();
+        listener.onNotificationPosted(chat(40, time, true, 2));
+        Packet first = next("msg");
+        listener.onNotificationPosted(chat(40, time + 1, true, 2));
+        Packet second = next("msg");
+        assertArrayEquals(TEST_IMAGE, first.jpeg);
+        assertArrayEquals(TEST_IMAGE, second.jpeg);
+        assertNotEquals(first.id, second.id);
+        assertEquals(first.scope, Packet.decode(second.encode(), System.currentTimeMillis()).scope);
+        assertFalse(first.scope.isEmpty());
+
+        listener.onNotificationPosted(chat(40, time + 1, true, 2));
+        listener.onNotificationPosted(chat(40, time, true, 2));
+        listener.onNotificationPosted(image(41, "replay barrier", 2));
+        assertEquals("replay barrier", next("msg").text);
+    }
+
+    @Test public void sameMessageCanGainPhotoWithoutChangingId() throws Exception {
+        long time = System.currentTimeMillis();
+        listener.onNotificationPosted(chat(50, time, false, 2));
+        Packet text = next("msg");
+        listener.onNotificationPosted(chat(50, time, true, 2));
+        Packet photo = next("msg");
+        assertEquals(text.id, photo.id);
+        assertNull(text.jpeg);
+        assertArrayEquals(TEST_IMAGE, photo.jpeg);
+        assertTrue(photo.time > text.time);
+    }
+
+    @Test public void twoObservedPhotoSendsSurviveABurstWithinImageQueueBounds() throws Exception {
+        long time = System.currentTimeMillis();
+        listener.onNotificationPosted(chat(60, time, true, BLOCKED_IMAGE_WIDTH));
+        assertTrue(readingImage.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        listener.onNotificationPosted(chat(60, time + 1, true, 2));
+        listener.onNotificationPosted(text(61, "control barrier"));
+        assertEquals("control barrier", next("msg").text);
+
+        releaseImage.countDown();
+        Packet first = next("msg");
+        Packet second = next("msg");
+        assertArrayEquals(TEST_IMAGE, first.jpeg);
+        assertArrayEquals(TEST_IMAGE, second.jpeg);
+        assertNotEquals(first.id, second.id);
+        assertTrue(first.time < second.time);
+    }
+
     private Preview decode(Context unused, Preview.Source source) {
         Bitmap picture = (Bitmap) source.picture();
         if (picture.getWidth() == BLOCKED_IMAGE_WIDTH) {
@@ -177,6 +226,18 @@ public final class BridgeListenerImageQueueTest {
 
     private StatusBarNotification text(int id, String body) {
         return status(id, message(body).build());
+    }
+
+    private StatusBarNotification chat(int id, long time, boolean photo, int width) {
+        Person sender = new Person.Builder().setName("Synthetic sender").setKey("sender").build();
+        Notification.MessagingStyle.Message latest = new Notification.MessagingStyle.Message(
+                "Synthetic text", time, sender);
+        if (photo) latest.setData("image/jpeg", Uri.parse("content://wearbridge.queue.fixture/photo"));
+        Notification notification = message("Synthetic text").setStyle(new Notification.MessagingStyle(
+                new Person.Builder().setName("Receiver").build()).addMessage(latest)).build();
+        if (photo) notification.extras.putParcelable(Notification.EXTRA_PICTURE,
+                Bitmap.createBitmap(width, 2, Bitmap.Config.ARGB_8888));
+        return status(id, notification);
     }
 
     private Notification.Builder message(String body) {
