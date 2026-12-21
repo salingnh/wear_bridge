@@ -24,8 +24,8 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
         Uri identity = Uri.fromParts("wearbridge", packet.replyToken, null);
         Intent intent = new Intent(context, WatchReplyReceiver.class).setData(identity)
                 .putExtra("node", node).putExtra("expires", packet.expires());
-        PendingIntent pending = PendingIntent.getBroadcast(context, 0, intent,
-                PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        // A retained token keeps the expiry from the first card, including replies already open.
+        PendingIntent pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_MUTABLE);
         RemoteInput input = new RemoteInput.Builder(INPUT).setLabel("Nhập câu trả lời")
                 .setChoices(new String[]{"Đã nhận", "Cảm ơn!", "Mình trả lời sau nhé"}).build();
         return new Notification.Action.Builder(null, "Trả lời nhanh", pending)

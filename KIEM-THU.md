@@ -43,6 +43,10 @@ Tắt chế độ chỉ chẩn đoán, bật từng nguồn khi thử. Cho ngư�
 
 Ghi từng kết quả theo mẫu `mã ca | phiên bản One UI / Wear OS / app nguồn | PASS / FAIL / CHƯA CHẠY / NGUỒN KHÔNG CUNG CẤP | tên nguồn và nhãn trạng thái`. Khi thử ảnh, dùng đúng một ảnh tổng hợp cho mỗi nguồn, đợi thông báo trên điện thoại rồi bấm **Làm mới trạng thái** để đọc phần **ảnh**. Trên Watch8, kiểm tra thẻ mang badge Wear Bridge và bấm mở để xem chi tiết. Thử lần lượt hai nguồn để phân biệt dòng trạng thái mới với dòng cũ. Ghi riêng kết quả dùng chức năng Chia sẻ ảnh nếu cần.
 
+Với ca 471, mở rộng đúng thông báo Messenger gốc trên S24 để ghi có hay không có ảnh thu nhỏ. Đối chiếu nhãn **ảnh** của cùng lần gửi trong Wear Bridge và kết quả xem ảnh trên Watch8. Nếu có sự kiện khác chen vào, thử lại riêng một ảnh. Ghi trạng thái, không lưu ảnh chụp màn hình hay nội dung tin.
+
+Kiểm tra trả lời riêng bằng một tin chữ thử. Giữ thông báo gốc trên S24, mở rộng thẻ thông báo Wear Bridge mới nhất trên Watch8 đang mở khóa và chọn **Trả lời nhanh** trước khi gửi tin thứ hai. Ghi nút có xuất hiện không, trạng thái trả lời trên Watch8 và thiết bị thử có nhận được không. Xác nhận điện thoại đã chuyển cho ứng dụng gốc là mốc tiếp nhận thao tác Android. Dùng thiết bị thử để xác nhận tin đã đến.
+
 | Nhãn ảnh | Ý nghĩa |
 | --- | --- |
 | **không thấy** | Wear Bridge chưa nhận diện được ảnh trong payload Android. Dòng chữ báo có ảnh không xác nhận có tệp đính kèm. |
@@ -62,7 +66,7 @@ RC chuyển tiếp tin mới nhất mà listener quan sát trong mỗi lần đ�
 ## 4. Kiểm tra trên máy phát triển
 
 ```bash
-./gradlew :phone:assembleDebug :watch:assembleDebug :phone:testDebugUnitTest :phone:lintDebug :watch:lintDebug
+./gradlew :phone:assembleDebug :watch:assembleDebug :phone:testDebugUnitTest :watch:testDebugUnitTest :phone:lintDebug :watch:lintDebug
 ```
 
 ### Kết quả lần chạy trên máy này

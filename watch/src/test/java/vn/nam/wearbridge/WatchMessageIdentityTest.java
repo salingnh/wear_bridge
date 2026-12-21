@@ -53,14 +53,19 @@ public final class WatchMessageIdentityTest {
     }
 
     @Test public void photoEnrichmentReplacesTextCardAndOldRevisionCannotUndoIt() throws Exception {
-        Packet text = message("same", time, null, "");
-        Packet photo = message("same", time + 1, DemoImage.jpeg(), "");
+        String token = UUID.randomUUID().toString();
+        Packet text = message("same", time, null, token);
+        Packet photo = message("same", time + 1, DemoImage.jpeg(), token);
         show(text);
+        PendingIntent originalReply = card("same").actions[0].actionIntent;
         show(photo);
         show(text);
         assertEquals(1, cards());
-        assertEquals(Notification.BigPictureStyle.class.getName(),
-                card("same").extras.getString(Notification.EXTRA_TEMPLATE));
+        Notification updated = card("same");
+        assertEquals(Notification.BigPictureStyle.class.getName(), updated.extras.getString(Notification.EXTRA_TEMPLATE));
+        assertEquals(originalReply, updated.actions[0].actionIntent);
+        assertFalse(shadowOf(originalReply).isCanceled());
+        assertEquals(text.expires(), shadowOf(originalReply).getSavedIntent().getLongExtra("expires", 0L));
     }
 
     @Test public void olderFirstDeliveryKeepsItsPhotoCardButCannotAddAnAction() throws Exception {
