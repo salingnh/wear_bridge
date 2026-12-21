@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
-import android.os.Build;
 import com.google.android.gms.wearable.*;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -83,13 +82,10 @@ public final class WatchReceiver extends WearableListenerService {
             if (call && !p.callToken.isEmpty()) {
                 PendingIntent answer = WatchReplyReceiver.callAction(context, source, p, Packet.ANSWER);
                 PendingIntent decline = WatchReplyReceiver.callAction(context, source, p, Packet.DECLINE);
-                if (Build.VERSION.SDK_INT >= 31) {
-                    n.setStyle(Notification.CallStyle.forIncomingCall(new Person.Builder().setName(title).build(),
-                            decline, answer));
-                } else {
-                    n.addAction(new Notification.Action.Builder(null, "Nhận", answer).build());
-                    n.addAction(new Notification.Action.Builder(null, "Từ chối", decline).build());
-                }
+                // This relay listener posts an ordinary notification. Android can reject
+                // CallStyle here because the listener does not own a foreground call.
+                n.addAction(new Notification.Action.Builder(null, "Nhận", answer).build());
+                n.addAction(new Notification.Action.Builder(null, "Từ chối", decline).build());
             } else {
                 Notification.Action reply = replyAction(context, source, p);
                 if (reply != null) n.addAction(reply);
@@ -97,7 +93,13 @@ public final class WatchReceiver extends WearableListenerService {
             Bitmap image = !call ? decodePreview(p.jpeg) : null;
             if (image != null) n.setStyle(new Notification.BigPictureStyle().bigPicture(image).setSummaryText(line));
             else if (!call) n.setStyle(new Notification.BigTextStyle().bigText(line));
-            nm.notify(id,1,n.build());
+            Notification card = n.build();
+            try {
+                nm.notify(id, 1, card);
+            } catch (IllegalArgumentException | SecurityException ignored) {
+                last = "Đã nhận sự kiện, Wear OS từ chối đăng thông báo.";
+                return;
+            }
             last = call ? "Đã nhận cuộc gọi." : image != null ? "Đã nhận tin kèm ảnh." : "Đã nhận tin chữ.";
         } catch (Exception ignored) { last = "Bỏ qua sự kiện không hợp lệ."; }
     }

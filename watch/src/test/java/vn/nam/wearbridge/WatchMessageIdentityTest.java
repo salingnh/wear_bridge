@@ -91,13 +91,18 @@ public final class WatchMessageIdentityTest {
                 card("legacy").extras.getString(Notification.EXTRA_TEMPLATE));
     }
 
-    @Test public void callStyleUsesNativeButtonsOnlyWhenControlWasAdvertised() throws Exception {
+    @Test public void callCardPostsWithControlsWithoutRequiringCallStylePrivileges() throws Exception {
         String token = UUID.randomUUID().toString();
         show(new Packet("call", "active", "Zalo", "Fixture", "", time, null, "", "", token));
         Notification incoming = card("active");
-        assertEquals(Notification.CallStyle.class.getName(), incoming.extras.getString(Notification.EXTRA_TEMPLATE));
-        PendingIntent answer = (PendingIntent) incoming.extras.get(Notification.EXTRA_ANSWER_INTENT);
-        PendingIntent decline = (PendingIntent) incoming.extras.get(Notification.EXTRA_DECLINE_INTENT);
+        assertNotNull(incoming);
+        assertEquals(Notification.CATEGORY_CALL, incoming.category);
+        assertFalse(Notification.CallStyle.class.getName().equals(
+                incoming.extras.getString(Notification.EXTRA_TEMPLATE)));
+        assertNull(incoming.fullScreenIntent);
+        assertEquals(2, incoming.actions.length);
+        PendingIntent answer = incoming.actions[0].actionIntent;
+        PendingIntent decline = incoming.actions[1].actionIntent;
         assertNotEquals(answer, decline);
         assertEquals(Packet.ANSWER, shadowOf(answer).getSavedIntent().getAction());
         assertEquals(Packet.DECLINE, shadowOf(decline).getSavedIntent().getAction());
@@ -105,7 +110,9 @@ public final class WatchMessageIdentityTest {
         assertTrue(shadowOf(decline).isImmutable());
 
         show(new Packet("call", "plain", "Zalo", "Fixture", "", time, null));
-        assertNull(card("plain").extras.get(Notification.EXTRA_ANSWER_INTENT));
+        Notification plain = card("plain");
+        assertNotNull(plain);
+        assertTrue(plain.actions == null || plain.actions.length == 0);
         show(new Packet("clear", "active", "", "", "", time + 1, null));
         assertNull(card("active"));
     }

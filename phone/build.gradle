@@ -6,8 +6,8 @@ android {
         applicationId 'vn.nam.wearbridge'
         minSdk 30
         targetSdk 35
-        versionCode 4
-        versionName '0.2.0-rc.6'
+        versionCode 5
+        versionName '0.2.0-rc.7'
     }
     sourceSets.main.java.srcDir rootProject.file('common/src')
     sourceSets.main.res.srcDir rootProject.file('common/res')
