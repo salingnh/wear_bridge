@@ -62,13 +62,18 @@ public final class CallActivity extends Activity {
     }
 
     private void send(int index) {
+        String action = index == 0 ? Packet.ANSWER : Packet.DECLINE;
         Notification call = findCall();
         if (call != null && call.actions != null && call.actions.length == 2) {
             try {
                 call.actions[index].actionIntent.send();
             } catch (PendingIntent.CanceledException ignored) {
-                // The source notification might have been withdrawn during the tap.
+                WatchReplyReceiver.callTapFailed(this, action, "Nút trên Watch đã bị hủy, chưa gửi.");
             }
+        } else {
+            String reason = System.currentTimeMillis() >= callTime + Packet.CALL_TTL
+                    ? "Đã hết hạn trên Watch trước khi gửi." : "Thẻ cuộc gọi đã đổi hoặc mất, chưa gửi.";
+            WatchReplyReceiver.callTapFailed(this, action, reason);
         }
         finish();
     }

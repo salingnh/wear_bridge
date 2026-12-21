@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import vn.nam.wearbridge.CallDiagnostics.Outcome;
 
 public final class BridgeListener extends NotificationListenerService {
     static final int PENDING_IMAGES = 2;
@@ -652,43 +653,76 @@ public final class BridgeListener extends NotificationListenerService {
         }
     }
 
-    static void controlCall(Packet request, Consumer<String> callback) {
+    static void controlCall(Packet request, CallDiagnostics.Attempt diagnosis, Consumer<String> callback) {
         BridgeListener listener = connected;
-        if (listener == null || !listener.enqueue(() -> callback.accept(listener.deliverCallAction(request)))) {
-            callback.accept(Packet.UNAVAILABLE);
+        if (listener == null || !listener.enqueue(() -> callback.accept(listener.deliverCallAction(request, diagnosis)))) {
+            callback.accept(diagnosis.finish(Outcome.LISTENER_UNAVAILABLE));
         }
     }
 
-    private String deliverCallAction(Packet request) {
+    private String deliverCallAction(Packet request, CallDiagnostics.Attempt diagnosis) {
         long now = System.currentTimeMillis();
-        if (connected != this || request.expires() <= now || !Packet.isCallAction(request.text)) {
-            return Packet.UNAVAILABLE;
-        }
+        if (connected != this) return diagnosis.finish(Outcome.LISTENER_UNAVAILABLE);
+        if (request.expires() <= now) return diagnosis.finish(Outcome.EXPIRED);
+        if (!Packet.isCallAction(request.text)) return diagnosis.finish(Outcome.CONTROL_UNAVAILABLE);
         try {
+            Outcome rejected = Outcome.CONTROL_UNAVAILABLE;
             for (StatusBarNotification sbn : getActiveNotifications()) {
                 State state = items.get(sbn.getKey());
                 CallControl control = state == null ? null : state.callControl;
-                if (control == null || !state.ringing || state.callActionUsed || !control.token().equals(request.id)
-                        || state.callTime + Packet.CALL_TTL <= now
-                        || !forwarding(sbn)) continue;
-                CallActions actions = CallActions.from(sbn);
-                if (!control.matches(sbn.getPostTime(), actions) || connected != this || !forwarding(sbn)) {
-                    return Packet.UNAVAILABLE;
+                if (control == null || !state.ringing || state.callActionUsed || !control.token().equals(request.id)) continue;
+                if (state.callTime + Packet.CALL_TTL <= now) {
+                    rejected = Outcome.EXPIRED;
+                    continue;
                 }
+                if (!forwarding(sbn)) {
+                    rejected = unavailableCallSource(sbn);
+                    continue;
+                }
+                CallActions actions = CallActions.from(sbn);
+                if (!control.matches(sbn.getPostTime(), actions)) return diagnosis.finish(Outcome.SOURCE_CHANGED);
+                if (connected != this) return diagnosis.finish(Outcome.LISTENER_UNAVAILABLE);
+                if (!forwarding(sbn)) return diagnosis.finish(unavailableCallSource(sbn));
                 // A tap authorizes at most one source action, even if its outcome cannot be confirmed.
                 state.callActionUsed = true;
                 state.callControl = null;
                 boolean answering = Packet.ANSWER.equals(request.text);
                 PendingIntent action = answering ? actions.answer() : actions.decline();
-                ActivityOptions options = callActivityOptions(answering, action);
-                if (options == null) action.send();
-                else action.send(this, 0, null, null, null, null, options.toBundle());
-                return Packet.ACCEPTED;
+                Outcome outcome;
+                try {
+                    ActivityOptions options = callActivityOptions(answering, action);
+                    if (options == null) action.send();
+                    else action.send(this, 0, null, null, null, null, options.toBundle());
+                    outcome = Outcome.SENT;
+                } catch (PendingIntent.CanceledException e) {
+                    outcome = Outcome.CANCELED;
+                } catch (RuntimeException e) {
+                    outcome = Outcome.SEND_FAILED;
+                }
+                return diagnosis.finish(outcome, CallDiagnostics.ActionInfo.read(sbn.getNotification(), action));
             }
-            return Packet.UNAVAILABLE;
-        } catch (PendingIntent.CanceledException | RuntimeException e) {
-            return Packet.FAILED;
+            if (rejected == Outcome.CONTROL_UNAVAILABLE) {
+                for (State state : items.values()) {
+                    if (state.callControl != null && state.callControl.token().equals(request.id)) {
+                        return diagnosis.finish(Outcome.SOURCE_GONE);
+                    }
+                }
+            }
+            return diagnosis.finish(rejected);
+        } catch (RuntimeException e) {
+            return diagnosis.finish(Outcome.READ_FAILED);
         }
+    }
+
+    private Outcome unavailableCallSource(StatusBarNotification sbn) {
+        if (connection == null || connected != this) return Outcome.LISTENER_UNAVAILABLE;
+        try {
+            if (!PhoneState.enabled(this, PhoneState.Source.from(sbn.getPackageName()))) return Outcome.SOURCE_DISABLED;
+            if (PhoneState.probeOnly(this)) return Outcome.PROBE_ONLY;
+        } catch (RuntimeException ignored) {
+            // The request has already failed the forwarding guard.
+        }
+        return Outcome.CONTROL_UNAVAILABLE;
     }
 
     static ActivityOptions callActivityOptions(boolean answering, PendingIntent action) {

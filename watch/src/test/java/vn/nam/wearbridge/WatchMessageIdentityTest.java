@@ -5,6 +5,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.os.Looper;
 import android.service.notification.StatusBarNotification;
 import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
@@ -143,6 +144,23 @@ public final class WatchMessageIdentityTest {
         assertNull(WatchReplyReceiver.actionResponse(request, old.encode(), time));
         Packet wrong = new Packet("receipt", newToken, "", "", Packet.ACCEPTED, time, null);
         assertNull(WatchReplyReceiver.actionResponse(request, wrong.encode(), time));
+    }
+
+    @Test public void expiredCallTapShowsStatusWithoutIdentifiersAndReceiptOnlyClaimsSent() throws Exception {
+        String token = UUID.randomUUID().toString();
+        Packet expired = new Packet("call", "expired", "Messenger", "Private fixture", "",
+                time - Packet.CALL_TTL, null, "", "", token).withRequestResponse();
+        PendingIntent action = WatchReplyReceiver.callAction(context, node, expired, Packet.ANSWER);
+        new WatchReplyReceiver().onReceive(context, shadowOf(action).getSavedIntent());
+        assertEquals("Đã bấm Nhận. Đã hết hạn trên Watch trước khi gửi.", WatchReplyReceiver.lastCallStatus);
+        StatusBarNotification diagnostic = Arrays.stream(manager.getActiveNotifications())
+                .filter(entry -> "call-diagnostic".equals(entry.getTag())).findFirst().orElseThrow();
+        assertEquals(WatchReplyReceiver.lastCallStatus,
+                diagnostic.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT));
+        WatchReplyReceiver.receipt(context, node,
+                new Packet(Packet.CALL_RECEIPT, token, "", "", Packet.ACCEPTED, time, null));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("S24 phản hồi: đã gửi thao tác, chưa xác nhận kết nối.", WatchReplyReceiver.lastCallStatus);
     }
 
     private Packet message(String id, long at, byte[] jpeg, String replyToken) {

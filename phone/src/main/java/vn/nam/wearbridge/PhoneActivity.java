@@ -12,10 +12,14 @@ import android.widget.TextView;
 
 public final class PhoneActivity extends Activity {
     private TextView status;
+    private TextView callStatus;
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         LinearLayout box = Ui.column(this, 22);
         Ui.text(this, box, "Wear Bridge", 28);
+        Ui.text(this, box, "Bản thử · Chẩn đoán cuộc gọi đang bật", 16);
+        callStatus = Ui.text(this, box, "", 15);
+        Ui.button(this, box, "Làm mới chẩn đoán cuộc gọi", this::refresh);
         Ui.text(this, box, "Nguồn thông báo", 19);
         Ui.text(this, box, "Bật nguồn cần chuyển, cấp quyền Truy cập thông báo rồi tắt chế độ chỉ chẩn đoán để nhận tin thật trên đồng hồ.", 15);
         for (PhoneState.Source source : PhoneState.Source.values()) {
@@ -49,6 +53,7 @@ public final class PhoneActivity extends Activity {
     @Override protected void onResume() { super.onResume(); refresh(); }
     private void refresh() {
         if (status == null) return;
+        callStatus.setText(CallDiagnostics.latestLabel());
         NotificationManager nm = getSystemService(NotificationManager.class);
         boolean allowed = nm.isNotificationListenerAccessGranted(new ComponentName(this, BridgeListener.class));
         status.setText("Quyền đọc: " + (allowed ? "đã bật" : "chưa bật") + "\n"

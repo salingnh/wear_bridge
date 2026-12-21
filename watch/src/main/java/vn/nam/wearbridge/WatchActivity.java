@@ -19,6 +19,7 @@ public final class WatchActivity extends Activity {
         WatchReceiver.channels(this);
         LinearLayout box = Ui.column(this, 23);
         Ui.text(this, box, "Wear Bridge", 19);
+        Ui.text(this, box, "Bản thử · Chẩn đoán cuộc gọi đang bật", 13);
         status = Ui.text(this, box, "", 14);
         Ui.button(this, box, "Cho phép thông báo", () -> {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -49,6 +50,7 @@ public final class WatchActivity extends Activity {
     private void refresh() {
         if (status == null) return;
         boolean allowed = getSystemService(NotificationManager.class).areNotificationsEnabled();
-        status.setText((allowed ? "Thông báo: đã bật" : "Thông báo: chưa bật") + "\n" + WatchReceiver.last);
+        status.setText(WatchReplyReceiver.lastCallStatus + "\n\n"
+                + (allowed ? "Thông báo: đã bật" : "Thông báo: chưa bật") + "\n" + WatchReceiver.last);
     }
 }

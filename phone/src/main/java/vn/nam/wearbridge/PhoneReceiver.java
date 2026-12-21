@@ -62,7 +62,7 @@ public final class PhoneReceiver extends WearableListenerService {
             }
             response.accept(encoded);
         };
-        if (call) BridgeListener.controlCall(request, result);
+        if (call) BridgeListener.controlCall(request, CallDiagnostics.receive(this, request.text), result);
         else BridgeListener.reply(request, result);
     }
 
