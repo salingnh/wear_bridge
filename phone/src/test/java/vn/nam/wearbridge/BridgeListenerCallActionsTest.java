@@ -122,6 +122,40 @@ public final class BridgeListenerCallActionsTest {
         assertEquals("", publish(call(MESSENGER, "com.example.foreign", 5, 2)).callToken);
     }
 
+    @Test public void sameRingingCallCanBeAnsweredBeforeRepostCallback() throws Exception {
+        StatusBarNotification original = call(MESSENGER, MESSENGER, 10, 1);
+        Packet card = publish(original);
+        replaceActive(repost(original, original.getNotification().when));
+        assertEquals(Packet.ACCEPTED, control(card.callToken, Packet.ANSWER));
+        assertEquals(Packet.UNAVAILABLE, control(card.callToken, Packet.DECLINE));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(Packet.ANSWER, invoked.poll());
+        assertNull(invoked.poll());
+    }
+
+    @Test public void sameRingingCallKeepsExistingCardAfterRepostCallback() throws Exception {
+        StatusBarNotification original = call(MESSENGER, MESSENGER, 11, 1);
+        Packet card = publish(original);
+        StatusBarNotification update = repost(original, original.getNotification().when);
+        replaceActive(update);
+        listener.onNotificationPosted(update);
+        assertEquals(Packet.ACCEPTED, control(card.callToken, Packet.DECLINE));
+        assertNull(packets.poll());
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(Packet.DECLINE, invoked.poll());
+    }
+
+    @Test public void changedStartTimeRejectsOldControlEvenWithReusedActions() throws Exception {
+        StatusBarNotification original = call(MESSENGER, MESSENGER, 12, 1);
+        Packet card = publish(original);
+        StatusBarNotification changed = repost(original, original.getNotification().when + 1);
+        replaceActive(changed);
+        assertEquals(Packet.UNAVAILABLE, control(card.callToken, Packet.ANSWER));
+        assertNotEquals(card.callToken, publish(changed).callToken);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNull(invoked.poll());
+    }
+
     @Test public void staleControlCannotDeclineARepostedOrRemovedCall() throws Exception {
         Packet previous = publish(call(ZALO, ZALO, 6, 1));
         StatusBarNotification updated = call(ZALO, ZALO, 6, 2);
@@ -149,11 +183,19 @@ public final class BridgeListenerCallActionsTest {
     private StatusBarNotification call(String source, String owner, int id, int revision) {
         int request = id * 100 + revision * 2;
         Notification notification = new Notification.Builder(context, "source-calls")
+                .setWhen(time - 100)
                 .setStyle(Notification.CallStyle.forIncomingCall(new Person.Builder().setName("Fixture").build(),
                         action(owner, request, Packet.DECLINE), action(owner, request + 1, Packet.ANSWER)))
                 .build();
         return new StatusBarNotification(source, source, id, null, SOURCE_UID, 42, 0, notification,
                 UserHandle.getUserHandleForUid(SOURCE_UID), time++);
+    }
+
+    private StatusBarNotification repost(StatusBarNotification original, long when) {
+        Notification updated = original.getNotification().clone();
+        updated.when = when;
+        return new StatusBarNotification(original.getPackageName(), original.getOpPkg(), original.getId(),
+                original.getTag(), original.getUid(), 42, 0, updated, original.getUser(), time++);
     }
 
     private PendingIntent action(String owner, int request, String command) {

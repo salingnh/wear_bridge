@@ -158,7 +158,8 @@ public final class BridgeListener extends NotificationListenerService {
         }
     }
 
-    private record CallActions(PendingIntent answer, PendingIntent decline) {
+    private record CallActions(PendingIntent answer, PendingIntent decline, long sourceTime,
+            String caller, String callerKey, String callerUri) {
         static CallActions from(StatusBarNotification sbn) {
             PhoneState.Source source = PhoneState.Source.from(sbn.getPackageName());
             if (source == null || source == PhoneState.Source.FIXTURE) return null;
@@ -172,7 +173,10 @@ public final class BridgeListener extends NotificationListenerService {
             Object decline = extras.get(Notification.EXTRA_DECLINE_INTENT);
             if (!(answer instanceof PendingIntent accept) || !(decline instanceof PendingIntent reject)
                     || accept.equals(reject) || !ownedBy(accept, sbn) || !ownedBy(reject, sbn)) return null;
-            return new CallActions(accept, reject);
+            Person caller = extras.get(Notification.EXTRA_CALL_PERSON) instanceof Person person ? person : null;
+            return new CallActions(accept, reject, notification.when,
+                    caller == null ? "" : Objects.toString(caller.getName(), ""),
+                    caller == null ? null : caller.getKey(), caller == null ? null : caller.getUri());
         }
 
         private static boolean ownedBy(PendingIntent action, StatusBarNotification sbn) {
@@ -180,7 +184,14 @@ public final class BridgeListener extends NotificationListenerService {
         }
     }
 
-    private record CallControl(String token, long postTime, CallActions actions) {}
+    private record CallControl(String token, long postTime, CallActions actions) {
+        boolean matches(long activePostTime, CallActions activeActions) {
+            if (!actions.equals(activeActions)) return false;
+            // Reposts can change postTime without changing the ringing call.
+            return postTime == activePostTime || (actions.sourceTime() > 0
+                    && actions.sourceTime() <= postTime && !actions.caller().isEmpty());
+        }
+    }
 
     private static final class State {
         boolean ringing;
@@ -386,7 +397,7 @@ public final class BridgeListener extends NotificationListenerService {
             int fingerprint = Objects.hash("call", caller);
             CallControl current = state.callControl;
             boolean sameControl = actions == null ? current == null
-                    : current != null && current.postTime() == sbn.getPostTime() && actions.equals(current.actions());
+                    : current != null && current.matches(sbn.getPostTime(), actions);
             if (state.ringing && Objects.equals(state.callFingerprint, fingerprint) && sameControl && canForward) return;
             invalidateMessages(state);
             state.ringing = true;
@@ -658,10 +669,10 @@ public final class BridgeListener extends NotificationListenerService {
                 State state = items.get(sbn.getKey());
                 CallControl control = state == null ? null : state.callControl;
                 if (control == null || !state.ringing || state.callActionUsed || !control.token().equals(request.id)
-                        || state.callTime + Packet.CALL_TTL <= now || control.postTime() != sbn.getPostTime()
+                        || state.callTime + Packet.CALL_TTL <= now
                         || !forwarding(sbn)) continue;
                 CallActions actions = CallActions.from(sbn);
-                if (!control.actions().equals(actions) || connected != this || !forwarding(sbn)) {
+                if (!control.matches(sbn.getPostTime(), actions) || connected != this || !forwarding(sbn)) {
                     return Packet.UNAVAILABLE;
                 }
                 // A tap authorizes at most one source action, even if its outcome cannot be confirmed.
