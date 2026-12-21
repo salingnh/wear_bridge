@@ -130,7 +130,7 @@ public final class WatchMessageIdentityTest {
         assertTrue(shadowOf(card("rpc-control").actions[1].actionIntent).getSavedIntent()
                 .getBooleanExtra("rpc", false));
         Packet request = new Packet(Packet.CALL_ACTION, newToken, "", "", Packet.DECLINE, time, null);
-        Packet response = new Packet(Packet.CALL_RECEIPT, newToken, "", "", Packet.ACCEPTED, time, null);
+        Packet response = new Packet(Packet.CALL_RECEIPT, newToken, "", "", Packet.ACCEPTED, time + 15_000, null);
         assertEquals(Packet.ACCEPTED, WatchReplyReceiver.actionResponse(request, response.encode(), time).text);
         Packet old = new Packet(Packet.CALL_RECEIPT, token, "", "", Packet.ACCEPTED, time, null);
         assertNull(WatchReplyReceiver.actionResponse(request, old.encode(), time));

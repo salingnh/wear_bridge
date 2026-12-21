@@ -124,7 +124,7 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
 
     static Packet actionResponse(Packet request, byte[] data, long now) {
         try {
-            Packet receipt = Packet.decode(data, now);
+            Packet receipt = Packet.decodeActionPacket(data, now);
             String expected = Packet.CALL_ACTION.equals(request.kind) ? Packet.CALL_RECEIPT : "receipt";
             return receipt != null && expected.equals(receipt.kind) && request.id.equals(receipt.id)
                     ? receipt : null;

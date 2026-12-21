@@ -29,7 +29,7 @@ public final class PhoneReceiver extends WearableListenerService {
     private void handleAction(byte[] data, Consumer<byte[]> response) {
         final Packet request;
         try {
-            request = Packet.decode(data, System.currentTimeMillis());
+            request = Packet.decodeActionPacket(data, System.currentTimeMillis());
         } catch (JSONException ignored) {
             reject(response);
             return;
@@ -67,7 +67,7 @@ public final class PhoneReceiver extends WearableListenerService {
     }
 
     private static void reject(Consumer<byte[]> response) {
-        PhoneState.lastWatchAction = "Yêu cầu từ đồng hồ không hợp lệ hoặc hết hạn.";
+        PhoneState.lastWatchAction = "Yêu cầu từ đồng hồ sai định dạng.";
         response.accept(new byte[0]);
     }
 }

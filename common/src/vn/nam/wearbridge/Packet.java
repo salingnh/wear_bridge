@@ -75,6 +75,15 @@ final class Packet {
         return bytes;
     }
     static Packet decode(byte[] bytes, long now) throws JSONException {
+        return decode(bytes, now, false);
+    }
+
+    // The phone checks its own token expiry; the watch checks the matching pending request.
+    static Packet decodeActionPacket(byte[] bytes, long now) throws JSONException {
+        return decode(bytes, now, true);
+    }
+
+    private static Packet decode(byte[] bytes, long now, boolean actionOnly) throws JSONException {
         if (bytes == null || bytes.length == 0 || bytes.length > LIMIT) return null;
         JSONObject o = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
         String kind = o.optString("kind"), id = o.optString("id");
@@ -107,7 +116,13 @@ final class Packet {
                 return null;
         }
         long at = o.optLong("at", -1);
-        if (at < now - MESSAGE_TTL || at > now + 10_000L) return null;
+        if (actionOnly) {
+            if (at <= 0 || !("reply".equals(kind) || "receipt".equals(kind)
+                    || CALL_ACTION.equals(kind) || CALL_RECEIPT.equals(kind))) return null;
+            at = now;
+        } else if (at < now - MESSAGE_TTL || at > now + 10_000L) {
+            return null;
+        }
         String img = o.optString("img", "");
         byte[] jpeg = null;
         if ("msg".equals(kind) && !img.isEmpty() && img.length() <= 38_000) {

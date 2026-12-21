@@ -73,11 +73,11 @@ public final class BridgeListenerCallActionsTest {
         assertExecutes(TELEGRAM, Packet.ANSWER, 3);
     }
 
-    @Test public void requestEndpointExecutesDeclineAndReturnsTheMatchingResult() throws Exception {
+    @Test public void requestEndpointDeclinesWhenWatchClockIsAhead() throws Exception {
         Packet card = publish(call(MESSENGER, MESSENGER, 9, 1));
         assertTrue(card.requestResponse);
         Packet action = new Packet(Packet.CALL_ACTION, card.callToken, "", "", Packet.DECLINE,
-                System.currentTimeMillis(), null);
+                System.currentTimeMillis() + 15_000, null);
         var response = new PhoneReceiver().onRequest("watch", Packet.ACTION_REQUEST_PATH, action.encode());
         byte[] data = CompletableFuture.supplyAsync(() -> {
             try {

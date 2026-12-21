@@ -71,10 +71,10 @@ public final class BridgeListenerReplyEnrichmentTest {
         controller.destroy();
     }
 
-    @Test public void requestEndpointRepliesAndReturnsTheMatchingResult() throws Exception {
+    @Test public void requestEndpointRepliesWhenWatchClockIsBehind() throws Exception {
         Packet card = publish(1, time, time, 1, "message");
         assertTrue(card.requestResponse);
-        Packet action = new Packet("reply", card.replyToken, "", "", VALUE, System.currentTimeMillis(), null);
+        Packet action = new Packet("reply", card.replyToken, "", "", VALUE, System.currentTimeMillis() - 35_000, null);
         var response = new PhoneReceiver().onRequest("watch", Packet.ACTION_REQUEST_PATH, action.encode());
         byte[] data = CompletableFuture.supplyAsync(() -> {
             try {
