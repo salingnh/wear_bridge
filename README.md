@@ -8,6 +8,8 @@ Wear Bridge có hai APK Java Android. Bản điện thoại đọc thông báo A
 | Samsung Messages / Google Messages | Người gửi, chữ SMS, ảnh MMS/RCS và trả lời từ thông báo |
 | Zalo / Messenger | Tên người gọi OTT, người nhắn, tin chữ, ảnh và trả lời |
 | Facebook | Tiêu đề, nội dung và ảnh của thông báo. Kiểm tra cuộc gọi và chat Facebook qua Messenger khi Messenger phát thông báo |
+| Viber / KakaoTalk | Nguồn thử nghiệm, bật riêng từng app. Kiểm chữ (gồm tiếng Hàn), ảnh, trả lời và cảnh báo cuộc gọi trên cặp thiết bị thật |
+| WhatsApp / WhatsApp Business / Telegram | Nguồn thử nghiệm, mỗi app có công tắc riêng. Kiểm chữ, ảnh, trả lời, cuộc gọi và thông báo trùng khi có app tương ứng trên đồng hồ |
 
 Tên, ảnh và nút trả lời phụ thuộc dữ liệu từng nguồn công bố qua Android. Ảnh đến từ `MessagingStyle`, `BigPictureStyle` hoặc URI ảnh có quyền đọc và hiển thị dưới dạng ảnh xem trước tối đa 320 px. Khi Android công bố ảnh nhưng app không đọc được, đồng hồ hiển thị hướng dẫn mở trên điện thoại. Bạn cũng có thể dùng **Chia sẻ → Wear Bridge** trên điện thoại nếu app nguồn có hỗ trợ chia sẻ ảnh.
 
@@ -26,6 +28,10 @@ adb devices -l
 APK điện thoại nằm tại `phone/build/outputs/apk/debug/phone-debug.apk`. APK đồng hồ nằm tại `watch/build/outputs/apk/debug/watch-debug.apk`. Cài một cặp APK từ cùng bản build để giữ khớp chữ ký và giao thức. Nếu thiết bị đã cài 0.1 với chứng thư khác, Android sẽ từ chối cập nhật tại chỗ. Gỡ 0.1 sẽ xóa cấu hình app cũ, rồi mới có thể cài 0.2 với chứng thư mới.
 
 Các bước ghép thiết bị, cấp quyền, thử dữ liệu giả, thử từng nguồn và ghi kết quả nằm trong [KIEM-THU.md](KIEM-THU.md).
+
+Viber (`com.viber.voip`) và KakaoTalk (`com.kakao.talk`) có công tắc riêng, mặc định tắt. Sau khi cấp **Truy cập thông báo**, bật nguồn cần thử. Dùng **Chỉ chẩn đoán** để xem cờ nhận diện trên điện thoại, rồi tắt chế độ này để chuyển tin sang đồng hồ. Với hai nguồn này, cảnh báo cuộc gọi yêu cầu Android 14+ và thông báo khai báo kiểu cuộc gọi đến rõ ràng qua `CallStyle`. Mức hỗ trợ của từng phiên bản ứng dụng cần được kiểm trên S24 Ultra và Watch8.
+
+WhatsApp (`com.whatsapp`), WhatsApp Business (`com.whatsapp.w4b`) và Telegram (`org.telegram.messenger`) cũng mặc định tắt và dùng cùng điều kiện `CallStyle` cho cuộc gọi đến. Bản Telegram tải trực tiếp từ telegram.org (`org.telegram.messenger.web`) dùng chung công tắc **Telegram** với bản Google Play. [WhatsApp trên Google Play](https://play.google.com/store/apps/details?id=com.whatsapp) · [WhatsApp Business trên Google Play](https://play.google.com/store/apps/details?id=com.whatsapp.w4b) · [Telegram trên Google Play](https://play.google.com/store/apps/details?id=org.telegram.messenger) · [Telegram tải trực tiếp](https://telegram.org/android)
 
 ## Phạm vi dữ liệu
 

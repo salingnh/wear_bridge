@@ -15,11 +15,23 @@ final class PhoneState {
         ZALO("Zalo", "com.zing.zalo"),
         MESSENGER("Messenger", "com.facebook.orca", "com.facebook.mlite"),
         FACEBOOK("Facebook", "com.facebook.katana", "com.facebook.lite"),
+        VIBER("Viber", "com.viber.voip"),
+        KAKAOTALK("KakaoTalk", "com.kakao.talk"),
+        WHATSAPP("WhatsApp", "com.whatsapp"),
+        WHATSAPP_BUSINESS("WhatsApp Business", "com.whatsapp.w4b"),
+        TELEGRAM("Telegram", "org.telegram.messenger", "org.telegram.messenger.web"),
         FIXTURE("Kiểm thử Android", "vn.nam.wearbridge");
 
         final String label;
         final String[] packages;
         Source(String label, String... packages) { this.label = label; this.packages = packages; }
+
+        boolean requiresExplicitIncomingCall() {
+            return switch (this) {
+                case VIBER, KAKAOTALK, WHATSAPP, WHATSAPP_BUSINESS, TELEGRAM -> true;
+                default -> false;
+            };
+        }
 
         static Source from(String pkg) {
             for (Source source : values()) {
