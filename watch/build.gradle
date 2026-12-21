@@ -6,10 +6,11 @@ android {
         applicationId 'vn.nam.wearbridge'
         minSdk 30
         targetSdk 35
-        versionCode 2
-        versionName '0.2-dev'
+        versionCode 3
+        versionName '0.2.0-rc.5'
     }
     sourceSets.main.java.srcDir rootProject.file('common/src')
+    sourceSets.main.res.srcDir rootProject.file('common/res')
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
