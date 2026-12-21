@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 
 final class Packet {
     static final String PATH = "/wear-bridge/v2", REPLY_PATH = "/wear-bridge/v2/reply";
+    static final String ACTION_REQUEST_PATH = "/wear-bridge/v2/action";
     static final String CAPABILITY = "wear_bridge_receiver_v2";
     static final String CALL_ACTION = "call-action", CALL_RECEIPT = "call-receipt";
     static final String ANSWER = "answer", DECLINE = "decline";
@@ -18,6 +19,7 @@ final class Packet {
     final long time;
     final byte[] jpeg;
     final String replyToken, callToken;
+    final boolean requestResponse;
     Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg) {
         this(kind, id, app, sender, text, time, jpeg, "");
     }
@@ -30,6 +32,10 @@ final class Packet {
     }
     Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg, String replyToken,
             String scope, String callToken) {
+        this(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, false);
+    }
+    private Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg,
+            String replyToken, String scope, String callToken, boolean requestResponse) {
         this.kind = kind;
         this.id = crop(id, 100);
         this.app = crop(app, 40);
@@ -40,6 +46,11 @@ final class Packet {
         this.replyToken = replyToken;
         this.scope = scope;
         this.callToken = callToken;
+        this.requestResponse = requestResponse;
+    }
+    Packet withRequestResponse() {
+        if (replyToken.isEmpty() && callToken.isEmpty()) return this;
+        return new Packet(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, true);
     }
     static String crop(CharSequence s, int limit) {
         if (s == null) return "";
@@ -58,6 +69,7 @@ final class Packet {
         if (!replyToken.isEmpty()) o.put("reply", replyToken);
         if (!callToken.isEmpty()) o.put("callToken", callToken);
         if (!scope.isEmpty()) o.put("scope", scope);
+        if (requestResponse) o.put("rpc", true);
         byte[] bytes = o.toString().getBytes(StandardCharsets.UTF_8);
         if (bytes.length > LIMIT) throw new JSONException("Too large");
         return bytes;
@@ -101,7 +113,10 @@ final class Packet {
         if ("msg".equals(kind) && !img.isEmpty() && img.length() <= 38_000) {
             try { jpeg = Base64.getDecoder().decode(img); } catch (IllegalArgumentException ignored) {}
         }
-        Packet p = new Packet(kind, id, o.optString("app"), o.optString("from"), body, at, jpeg, reply, scope, callToken);
+        boolean rpc = o.optBoolean("rpc") && ("call".equals(kind) && !callToken.isEmpty()
+                || "msg".equals(kind) && !reply.isEmpty());
+        Packet p = new Packet(kind, id, o.optString("app"), o.optString("from"), body, at, jpeg, reply, scope,
+                callToken, rpc);
         return p.expires() <= now ? null : p;
     }
     static boolean isCallAction(String value) {

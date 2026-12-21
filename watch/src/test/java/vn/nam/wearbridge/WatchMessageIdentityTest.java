@@ -117,6 +117,27 @@ public final class WatchMessageIdentityTest {
         assertNull(card("active"));
     }
 
+    @Test public void requestResponseCapabilityReachesButtonsAndLateUnrelatedResultsAreIgnored() throws Exception {
+        String token = UUID.randomUUID().toString();
+        Packet legacy = new Packet("call", "legacy-control", "Zalo", "Fixture", "", time, null, "", "", token);
+        show(legacy);
+        assertFalse(shadowOf(card("legacy-control").actions[1].actionIntent).getSavedIntent()
+                .getBooleanExtra("rpc", false));
+        String newToken = UUID.randomUUID().toString();
+        Packet updated = new Packet("call", "rpc-control", "Zalo", "Fixture", "", time, null, "", "", newToken)
+                .withRequestResponse();
+        show(updated);
+        assertTrue(shadowOf(card("rpc-control").actions[1].actionIntent).getSavedIntent()
+                .getBooleanExtra("rpc", false));
+        Packet request = new Packet(Packet.CALL_ACTION, newToken, "", "", Packet.DECLINE, time, null);
+        Packet response = new Packet(Packet.CALL_RECEIPT, newToken, "", "", Packet.ACCEPTED, time, null);
+        assertEquals(Packet.ACCEPTED, WatchReplyReceiver.actionResponse(request, response.encode(), time).text);
+        Packet old = new Packet(Packet.CALL_RECEIPT, token, "", "", Packet.ACCEPTED, time, null);
+        assertNull(WatchReplyReceiver.actionResponse(request, old.encode(), time));
+        Packet wrong = new Packet("receipt", newToken, "", "", Packet.ACCEPTED, time, null);
+        assertNull(WatchReplyReceiver.actionResponse(request, wrong.encode(), time));
+    }
+
     private Packet message(String id, long at, byte[] jpeg, String replyToken) {
         return new Packet("msg", id, "Test", "Fixture", "Text", at, jpeg, replyToken, scope);
     }

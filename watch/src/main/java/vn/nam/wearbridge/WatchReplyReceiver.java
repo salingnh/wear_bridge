@@ -23,7 +23,8 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
     static Notification.Action action(Context context, String node, Packet packet) {
         Uri identity = Uri.fromParts("wearbridge", packet.replyToken, null);
         Intent intent = new Intent(context, WatchReplyReceiver.class).setData(identity)
-                .putExtra("node", node).putExtra("expires", packet.expires());
+                .putExtra("node", node).putExtra("expires", packet.expires())
+                .putExtra("rpc", packet.requestResponse);
         // A retained token keeps the expiry from the first card, including replies already open.
         PendingIntent pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_MUTABLE);
         RemoteInput input = new RemoteInput.Builder(INPUT).setLabel("Nhập câu trả lời")
@@ -36,7 +37,8 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
     static PendingIntent callAction(Context context, String node, Packet packet, String action) {
         Uri identity = Uri.fromParts("wearbridge", packet.callToken, null);
         Intent intent = new Intent(context, WatchReplyReceiver.class).setData(identity).setAction(action)
-                .putExtra("node", node).putExtra("expires", packet.expires());
+                .putExtra("node", node).putExtra("expires", packet.expires())
+                .putExtra("rpc", packet.requestResponse);
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -69,6 +71,10 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
         if (PENDING.putIfAbsent(key, attempt) != null) return;
         status(app, key, call, call ? "Đang chuyển thao tác cuộc gọi…" : "Đang chuyển câu trả lời đến điện thoại…");
         PendingResult async = goAsync();
+        if (intent.getBooleanExtra("rpc", false)) {
+            requestAction(app, node, key, request, data, attempt, async);
+            return;
+        }
         Runnable finish = async::finish;
         MAIN.postDelayed(finish, 7_000);
         MAIN.postDelayed(() -> {
@@ -87,19 +93,63 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
         });
     }
 
+    private static void requestAction(Context context, String node, String key, Packet request,
+            byte[] data, Object attempt, PendingResult async) {
+        boolean call = Packet.CALL_ACTION.equals(request.kind);
+        Runnable timeout = () -> {
+            try {
+                if (PENDING.remove(key, attempt)) {
+                    status(context, key, call, "Chưa nhận được kết quả từ S24. Kiểm tra ứng dụng gốc trước khi thử lại.");
+                }
+            } finally {
+                async.finish();
+            }
+        };
+        MAIN.postDelayed(timeout, 8_000);
+        Wearable.getMessageClient(context).sendRequest(node, Packet.ACTION_REQUEST_PATH, data)
+                .addOnCompleteListener(MAIN::post, task -> {
+                    if (!PENDING.remove(key, attempt)) return;
+                    MAIN.removeCallbacks(timeout);
+                    try {
+                        Packet receipt = task.isSuccessful()
+                                ? actionResponse(request, task.getResult(), System.currentTimeMillis()) : null;
+                        String text = receipt == null ? "Không nhận được kết quả hợp lệ từ S24."
+                                : receiptText(receipt);
+                        status(context, key, call, text);
+                    } finally {
+                        async.finish();
+                    }
+                });
+    }
+
+    static Packet actionResponse(Packet request, byte[] data, long now) {
+        try {
+            Packet receipt = Packet.decode(data, now);
+            String expected = Packet.CALL_ACTION.equals(request.kind) ? Packet.CALL_RECEIPT : "receipt";
+            return receipt != null && expected.equals(receipt.kind) && request.id.equals(receipt.id)
+                    ? receipt : null;
+        } catch (JSONException ignored) {
+            return null;
+        }
+    }
+
     static void receipt(Context context, String node, Packet packet) {
         MAIN.post(() -> {
             String key = node + ":" + packet.id;
             PENDING.remove(key);
             boolean call = Packet.CALL_RECEIPT.equals(packet.kind);
-            String text = switch (packet.text) {
-                case Packet.ACCEPTED -> call ? "Điện thoại đã chuyển thao tác cho ứng dụng gọi."
-                        : "Điện thoại đã chuyển câu trả lời cho ứng dụng gốc.";
-                case Packet.UNAVAILABLE -> "Nguồn đã đổi, bị tắt hoặc thông báo đã hết hiệu lực.";
-                default -> "Điện thoại không thực hiện được thao tác.";
-            };
-            status(context, key, call, text);
+            status(context, key, call, receiptText(packet));
         });
+    }
+
+    private static String receiptText(Packet packet) {
+        return switch (packet.text) {
+            case Packet.ACCEPTED -> Packet.CALL_RECEIPT.equals(packet.kind)
+                    ? "Điện thoại đã chuyển thao tác cho ứng dụng gọi."
+                    : "Điện thoại đã chuyển câu trả lời cho ứng dụng gốc.";
+            case Packet.UNAVAILABLE -> "Nguồn đã đổi, bị tắt hoặc thông báo đã hết hiệu lực.";
+            default -> "Điện thoại không thực hiện được thao tác.";
+        };
     }
 
     private static void status(Context context, String key, boolean call, String text) {

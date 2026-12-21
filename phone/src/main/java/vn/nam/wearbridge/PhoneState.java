@@ -42,6 +42,7 @@ final class PhoneState {
     }
     static volatile String lastProbe = "Chưa đọc sự kiện nào.";
     static volatile String lastRoute = "Chưa gửi.";
+    static volatile String lastWatchAction = "Chưa nhận thao tác từ đồng hồ.";
     static SharedPreferences config(Context c) { return c.getSharedPreferences("settings", Context.MODE_PRIVATE); }
     static boolean enabled(Context c, Source source) {
         return source != null && source != Source.FIXTURE && config(c).getBoolean(source.packages[0], false);

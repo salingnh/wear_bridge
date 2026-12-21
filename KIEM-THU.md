@@ -96,6 +96,9 @@ NAVER BAND, Instagram DM, NAVER WORKS và JANDI dành cho đợt sau.
 
 ### Nút cuộc gọi và cử chỉ Watch8
 
+Cài cùng phiên bản trên điện thoại và đồng hồ. Nếu đồng hồ không có kết quả sau khi bấm nút cuộc gọi hoặc gửi câu trả lời, mở Wear Bridge trên S24 và bấm **Làm mới trạng thái**. Ghi dòng thao tác cuối để phân biệt chưa tới điện thoại, thông báo đã hết hiệu lực, và điện thoại đã chuyển thao tác cho ứng dụng gốc. Dùng một cuộc gọi hoặc tin thử mỗi lần.
+
+
 - Với từng nguồn đã bật, cho cuộc gọi reo. Trong **thẻ Wear Bridge**, ghi có hai nút hay chỉ có cảnh báo. Thử **Nhận** và **Từ chối** bằng hai lượt gọi riêng. Đối chiếu phía gọi để xác nhận kết nối hoặc từ chối thật. Dòng “Điện thoại đã chuyển thao tác” chỉ xác nhận thao tác đã được gửi cho ứng dụng gốc.
 - Cho đầu gọi cúp trước, sau đó thử thao tác còn mở nếu có. Kiểm thẻ được gỡ và thao tác cũ không ảnh hưởng cuộc gọi tiếp theo.
 - Lặp lại trên Watch8 với **Chụm hai lần** và **Lắc để bỏ qua**. Ghi riêng hệ thống đã kích hoạt thao tác, chỉ gỡ thẻ hay không nhận cử chỉ, và kết quả thực tế ở phía gọi. [Hướng dẫn Samsung](https://www.samsung.com/us/support/answer/ANS10006886/)

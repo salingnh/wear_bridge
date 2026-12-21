@@ -13,7 +13,9 @@ import android.os.Bundle;
 import android.os.Looper;
 import android.os.Process;
 import android.service.notification.StatusBarNotification;
+import com.google.android.gms.tasks.Tasks;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.After;
@@ -67,6 +69,28 @@ public final class BridgeListenerReplyEnrichmentTest {
     @After public void tearDown() {
         context.unregisterReceiver(receiver);
         controller.destroy();
+    }
+
+    @Test public void requestEndpointRepliesAndReturnsTheMatchingResult() throws Exception {
+        Packet card = publish(1, time, time, 1, "message");
+        assertTrue(card.requestResponse);
+        Packet action = new Packet("reply", card.replyToken, "", "", VALUE, System.currentTimeMillis(), null);
+        var response = new PhoneReceiver().onRequest("watch", Packet.ACTION_REQUEST_PATH, action.encode());
+        byte[] data = CompletableFuture.supplyAsync(() -> {
+            try {
+                return Tasks.await(response, 5, TimeUnit.SECONDS);
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        }).get(6, TimeUnit.SECONDS);
+        Packet result = Packet.decode(data, System.currentTimeMillis());
+        assertNotNull(result);
+        assertEquals("receipt", result.kind);
+        assertEquals(card.replyToken, result.id);
+        assertEquals(Packet.ACCEPTED, result.text);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(VALUE, delivered.poll());
+        assertNull(delivered.poll());
     }
 
     @Test public void olderCardIsRejectedAfterNewerMessageAndNewCardStillWorks() throws Exception {

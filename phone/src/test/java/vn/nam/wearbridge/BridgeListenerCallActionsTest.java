@@ -10,7 +10,9 @@ import android.content.IntentFilter;
 import android.os.Looper;
 import android.os.UserHandle;
 import android.service.notification.StatusBarNotification;
+import com.google.android.gms.tasks.Tasks;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.After;
@@ -69,6 +71,29 @@ public final class BridgeListenerCallActionsTest {
         assertExecutes(ZALO, Packet.ANSWER, 1);
         assertExecutes(MESSENGER, Packet.DECLINE, 2);
         assertExecutes(TELEGRAM, Packet.ANSWER, 3);
+    }
+
+    @Test public void requestEndpointExecutesDeclineAndReturnsTheMatchingResult() throws Exception {
+        Packet card = publish(call(MESSENGER, MESSENGER, 9, 1));
+        assertTrue(card.requestResponse);
+        Packet action = new Packet(Packet.CALL_ACTION, card.callToken, "", "", Packet.DECLINE,
+                System.currentTimeMillis(), null);
+        var response = new PhoneReceiver().onRequest("watch", Packet.ACTION_REQUEST_PATH, action.encode());
+        byte[] data = CompletableFuture.supplyAsync(() -> {
+            try {
+                return Tasks.await(response, 5, TimeUnit.SECONDS);
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        }).get(6, TimeUnit.SECONDS);
+        Packet result = Packet.decode(data, System.currentTimeMillis());
+        assertNotNull(result);
+        assertEquals(Packet.CALL_RECEIPT, result.kind);
+        assertEquals(card.callToken, result.id);
+        assertEquals(Packet.ACCEPTED, result.text);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(Packet.DECLINE, invoked.poll());
+        assertNull(invoked.poll());
     }
 
     @Test public void missingAndForeignActionsLeaveTheCallAlertWithoutControls() throws Exception {

@@ -395,7 +395,7 @@ public final class BridgeListener extends NotificationListenerService {
             state.callControl = actions == null ? null
                     : new CallControl(UUID.randomUUID().toString(), sbn.getPostTime(), actions);
             String token = state.callControl == null ? "" : state.callControl.token();
-            send(new Packet("call", state.id, source.label, caller, "", callTime, null, "", "", token),
+            send(new Packet("call", state.id, source.label, caller, "", callTime, null, "", "", token).withRequestResponse(),
                     () -> state.callTime == callTime && forwarding(source, fixture, session));
             return;
         }
@@ -539,7 +539,7 @@ public final class BridgeListener extends NotificationListenerService {
         Delivery delivery = new Delivery();
         slot.delivery = delivery;
         send(new Packet("msg", slot.id, message.source().label, message.name(), body,
-                message.time(), image.bytes, slot.replyToken, state.id),
+                message.time(), image.bytes, slot.replyToken, state.id).withRequestResponse(),
                 () -> forwarding(message.source(), message.fixture(), message.connection())
                         && (image.bytes == null || postOverload.get() == message.admittedAtOverload())
                         && state.startMessage(message.epoch(), slot, revision, delivery));
