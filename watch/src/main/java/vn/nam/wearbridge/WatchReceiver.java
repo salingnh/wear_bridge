@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import com.google.android.gms.wearable.*;
 import java.util.LinkedHashMap;
@@ -61,11 +62,12 @@ public final class WatchReceiver extends WearableListenerService {
             channels(context);
             boolean call = "call".equals(p.kind);
             String title = p.sender.isEmpty() ? (call ? "Cuộc gọi đến" : p.app) : p.sender;
-            String line = call ? "Cuộc gọi đến · " + p.app :
+            String line = call ? (p.sender.isEmpty() ? p.app : "Cuộc gọi đến") :
                     p.text.isEmpty() ? "Ảnh xem trước · " + p.app : p.text;
-            Intent detail = new Intent(context, call ? WatchActivity.class : MessageActivity.class)
+            Intent detail = new Intent(context, call ? CallActivity.class : MessageActivity.class)
                     .setData(Uri.fromParts("wearbridge", id, null));
-            if (!call) MessageActivity.putDetails(detail, p);
+            if (call) detail.putExtra("call_time", p.time);
+            else MessageActivity.putDetails(detail, p);
             PendingIntent open = PendingIntent.getActivity(context, 0, detail,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             String channel = call ? CALL : MSG;
@@ -75,7 +77,7 @@ public final class WatchReceiver extends WearableListenerService {
             if (remaining <= 0) return;
             Notification.Builder n = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)
                 .setContentTitle(title).setContentText(line).setSubText(p.app)
-                .setWhen(p.time).setShowWhen(true).setAutoCancel(true).setContentIntent(open)
+                .setWhen(p.time).setShowWhen(!call).setAutoCancel(!call).setContentIntent(open)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
                 .setCategory(call ? Notification.CATEGORY_CALL : Notification.CATEGORY_MESSAGE)
                 .setLocalOnly(true).setOnlyAlertOnce(true).setTimeoutAfter(remaining);
@@ -84,8 +86,12 @@ public final class WatchReceiver extends WearableListenerService {
                 PendingIntent decline = WatchReplyReceiver.callAction(context, source, p, Packet.DECLINE);
                 // This relay listener posts an ordinary notification. Android can reject
                 // CallStyle here because the listener does not own a foreground call.
-                n.addAction(new Notification.Action.Builder(null, "Nhận", answer).build());
-                n.addAction(new Notification.Action.Builder(null, "Từ chối", decline).build());
+                n.setColor(0xff92e8cb);
+                n.addAction(new Notification.Action.Builder(
+                        Icon.createWithResource(context, android.R.drawable.sym_action_call), "Nhận", answer).build());
+                n.addAction(new Notification.Action.Builder(
+                        Icon.createWithResource(context, android.R.drawable.ic_menu_close_clear_cancel),
+                        "Từ chối", decline).build());
             } else {
                 Notification.Action reply = replyAction(context, source, p);
                 if (reply != null) n.addAction(reply);

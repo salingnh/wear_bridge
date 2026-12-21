@@ -100,6 +100,12 @@ public final class WatchMessageIdentityTest {
         assertFalse(Notification.CallStyle.class.getName().equals(
                 incoming.extras.getString(Notification.EXTRA_TEMPLATE)));
         assertNull(incoming.fullScreenIntent);
+        var open = shadowOf(incoming.contentIntent).getSavedIntent();
+        assertEquals(CallActivity.class.getName(), open.getComponent().getClassName());
+        assertEquals(time, open.getLongExtra("call_time", 0));
+        String callTag = open.getData().getSchemeSpecificPart();
+        assertNotNull(CallActivity.activeCall(manager, callTag, time, time));
+        assertNull(CallActivity.activeCall(manager, callTag, time, time + Packet.CALL_TTL));
         assertEquals(2, incoming.actions.length);
         PendingIntent answer = incoming.actions[0].actionIntent;
         PendingIntent decline = incoming.actions[1].actionIntent;
@@ -115,6 +121,7 @@ public final class WatchMessageIdentityTest {
         assertTrue(plain.actions == null || plain.actions.length == 0);
         show(new Packet("clear", "active", "", "", "", time + 1, null));
         assertNull(card("active"));
+        assertNull(CallActivity.activeCall(manager, callTag, time, time + 1));
     }
 
     @Test public void requestResponseCapabilityReachesButtonsAndLateUnrelatedResultsAreIgnored() throws Exception {
