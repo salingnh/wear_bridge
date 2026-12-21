@@ -63,6 +63,37 @@ RC chuyển tiếp tin mới nhất mà listener quan sát trong mỗi lần đ�
 
 Ảnh xem trước gửi đi dùng JPEG chất lượng 85 ở tối đa 288 px cạnh dài. Khi cần, giảm kích thước qua 240, 192 hoặc 160 px và giữ nguyên chất lượng JPEG. Đồng hồ vẫn đọc preview cũ tới 320 px.
 
+### Đợt Viber và KakaoTalk (mục 472)
+
+Chạy từng hàng cho cả hai app với tài khoản và ảnh thử. Ghi phiên bản One UI, Wear OS và app, cùng ngôn ngữ đang dùng. Hai máy chủ ADB trên máy build đều trả danh sách thiết bị trống, nên các ca S24 Ultra/Watch8 dưới đây đang chờ chạy.
+
+| Ca | Phạm vi fixture Robolectric (Android 14) | Cần xác nhận trên S24 Ultra / Watch8 |
+| --- | --- | --- |
+| O01 — Nguồn và chữ | So khớp package chính xác, bật/tắt độc lập, chế độ chẩn đoán chỉ hiện cờ. Tên người gửi và tin tiếng Hàn kèm emoji giữ nguyên khi đóng/mở gói | Bật mỗi nguồn riêng, gửi tin chữ Việt/Hàn, xác nhận tên và chữ trên đồng hồ. Tắt nguồn và gửi tin mới để kiểm bộ lọc |
+| O02 — Ảnh | Ảnh tổng hợp `BigPictureStyle` đi qua bộ xử lý ảnh với bộ giải mã giả lập. `MessagingStyle` có URI ảnh không đọc được cho hướng dẫn mở trên điện thoại. Dòng chữ báo gửi ảnh được giữ nguyên | Gửi ảnh riêng và ảnh kèm chữ, kiểm xem trước trên đồng hồ. Nếu thiếu ảnh, ghi cờ ảnh trên điện thoại và kết quả khi chạm mở |
+| O03 — Trả lời | Cấp mã trả lời khi có thao tác `RemoteInput` nhập tự do phù hợp, gồm nút **답장**. Thao tác thiếu đầu vào, chỉ có lựa chọn, bất biến hoặc yêu cầu xác thực không có mã | Khi có nút, thử câu soạn sẵn và nhập tiếng Hàn. Xác nhận ở đầu nhận. Xóa thông báo gốc rồi thử thao tác cũ và ghi trạng thái hết hiệu lực |
+| O04 — Cuộc gọi | Chỉ nhận kiểu Android `CallStyle` cuộc gọi đến. Tên lấy từ `Person` nếu có. Kiểm gỡ cảnh báo khi thông báo bị xóa hoặc chuyển sang đang gọi. Bỏ qua cuộc gọi chỉ có category, đang gọi, sàng lọc hoặc chỉ có toàn màn hình kèm chữ | Thử cuộc gọi thoại/video đến, cúp, nhỡ và gọi đi. Ghi app có phát cảnh báo hay không, tên hiển thị và thời điểm cảnh báo kết thúc |
+| O05 — Trùng thông báo | Cập nhật cùng khóa và nội dung ở fixture không phát thêm gói tin. Cảnh báo cuộc gọi đến lặp lại cùng khóa cũng được chặn | Giữ chuyển thông báo của Galaxy Wearable bật, đếm thẻ từ từng app trên đồng hồ. Tắt chuyển nguồn tương ứng trong Galaxy Wearable và thử lại để phân biệt bản sao của Samsung với Wear Bridge. Khôi phục cài đặt sau khi thử |
+
+Kết quả trên nhánh `salingnh/wear-ott-sources` từ RC1 `7ccf437`: cả hai APK debug build được và có cùng chứng thư ký. Đạt 17/17 unit test (11 ca hồi quy RC1 và 6 ca fixture mới). Lint debug ghi 0 lỗi, 8 cảnh báo ở `phone` và 5 ở `watch`.
+
+### Đợt WhatsApp, WhatsApp Business và Telegram (mục 472)
+
+Chạy từng ca OTT với WhatsApp, WhatsApp Business và từng bản Telegram có trên điện thoại thử. Ghi phiên bản One UI, Wear OS, app điện thoại, app Wear OS nếu có, kênh thông báo trong Galaxy Wearable và loại thông báo quan sát được. Dùng tài khoản, nội dung và ảnh tổng hợp. Trạng thái S24 Ultra/Watch8 của mọi hàng là **CHƯA CHẠY**.
+
+| Ca | Kiểm thử trên máy build | Thao tác trên S24 Ultra / Watch8 |
+| --- | --- | --- |
+| O06 — SMS/MMS/RCS và cuộc gọi SIM | Bộ hồi quy chạy cùng các fixture OTT | Chạy lại R01–R03. Kiểm tin chữ SMS, ảnh MMS/RCS, phản hồi nếu có, tên hoặc số của cuộc gọi SIM và dừng cảnh báo khi cúp |
+| O07 — Nguồn OTT và chữ | Fixture kiểm mặc định tắt, lọc đúng package và độc lập giữa WhatsApp với Business. Hai package Telegram dùng chung một công tắc | Bật từng nguồn rồi gửi tin Việt/Hàn có emoji. Gửi tin vào cả WhatsApp và Business khi chỉ bật một công tắc, sau đó đổi bên. Kiểm nhãn, người gửi và nội dung trên đồng hồ |
+| O08 — Ảnh | Các nguồn mới dùng lại luồng ảnh có giới hạn đã kiểm bằng fixture đợt trước | Gửi ảnh riêng và ảnh kèm chữ. Kiểm ảnh xem trước và khi chạm mở. Nếu ảnh không hiện, ghi cờ ảnh hoặc thông báo hướng dẫn mở trên điện thoại |
+| O09 — Trả lời | Fixture chỉ cấp mã khi có `RemoteInput` phù hợp. Thao tác bất biến hoặc thông báo thiếu thao tác không có mã | Khi có nút trả lời, thử câu soạn sẵn và nhập tay. Đối chiếu tin ở thiết bị nhận. Xóa thông báo gốc rồi thử thao tác cũ và ghi trạng thái |
+| O10 — Cuộc gọi và cúp máy | Fixture `CallStyle` kiểu đến phát gói cảnh báo và việc gỡ thông báo phát gói kết thúc. Category cuộc gọi kèm chữ/toàn màn hình và kiểu đang gọi bị bỏ qua | Thử cuộc gọi thoại và video đến rồi cúp. Kiểm tên, thời điểm dừng cảnh báo, cuộc gọi nhỡ và gọi đi. Nếu app không cung cấp dấu hiệu cần thiết qua Android, ghi khả năng quan sát được |
+| O11 — Thông báo trùng | Khử thông báo lặp cùng khóa đã có fixture ở O05 | Với app Wear OS tương ứng nếu có, giữ app đó và chuyển thông báo Galaxy Wearable bật. Gửi một tin thử và ghi số thẻ, tên app trên từng thẻ và số lần rung. Tắt riêng chuyển thông báo nguồn trong Galaxy Wearable rồi thử lại để phân biệt bản sao của Samsung. Sau đó tắt công tắc nguồn trong Wear Bridge và thử lại để xác nhận cảnh báo còn đến từ app Wear OS. Khôi phục cài đặt sau khi thử |
+
+Máy build kiểm danh tính ba package qua Google Play và đọc ID `org.telegram.messenger.web` từ manifest APK Telegram tải trực tiếp. Bộ unit test đạt 20/20, gồm 17 ca hồi quy và 3 fixture đợt này. Hai APK debug build được và lint ghi 0 lỗi. ADB không thấy thiết bị.
+
+NAVER BAND, Instagram DM, NAVER WORKS và JANDI dành cho đợt sau.
+
 ## 4. Kiểm tra trên máy phát triển
 
 ```bash

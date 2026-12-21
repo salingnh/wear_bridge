@@ -331,13 +331,14 @@ public final class BridgeListener extends NotificationListenerService {
         String callText = (title + " " + body).toLowerCase(Locale.ROOT);
         int callType = Build.VERSION.SDK_INT >= 34 ? extras.getInt(Notification.EXTRA_CALL_TYPE) : 0;
         boolean callCategory = Notification.CATEGORY_CALL.equals(notification.category);
-        String announcedCaller = announcedCaller(title);
-        if (announcedCaller.isEmpty()) announcedCaller = announcedCaller(body);
+        boolean allowLegacyCallDetection = !source.requiresExplicitIncomingCall();
+        String announcedCaller = allowLegacyCallDetection ? announcedCaller(title) : "";
+        if (allowLegacyCallDetection && announcedCaller.isEmpty()) announcedCaller = announcedCaller(body);
         boolean incomingText = callText.contains("incoming call") || callText.contains("cuộc gọi đến")
                 || !announcedCaller.isEmpty();
         boolean callEvent = callCategory || callType != 0;
         boolean incoming = (Build.VERSION.SDK_INT >= 34 && callType == Notification.CallStyle.CALL_TYPE_INCOMING)
-                || (callType == 0 && (callCategory || (source != PhoneState.Source.SMS
+                || (allowLegacyCallDetection && callType == 0 && (callCategory || (source != PhoneState.Source.SMS
                         && source != PhoneState.Source.FACEBOOK && incomingText
                         && notification.fullScreenIntent != null))
                         && !nonIncoming(callText));
@@ -345,7 +346,8 @@ public final class BridgeListener extends NotificationListenerService {
             Object person = Build.VERSION.SDK_INT >= 34 ? extras.get(Notification.EXTRA_CALL_PERSON) : null;
             String caller = person instanceof Person ? Packet.crop(((Person) person).getName(), 120) : "";
             if (caller.isEmpty()) caller = announcedCaller;
-            if (caller.isEmpty() && !title.equalsIgnoreCase(source.label) && !genericCallTitle(title)) caller = title;
+            if (allowLegacyCallDetection && caller.isEmpty() && !title.equalsIgnoreCase(source.label)
+                    && !genericCallTitle(title)) caller = title;
             PhoneState.lastProbe = source.label + " · Cuộc gọi đến · tên/số: " + (caller.isEmpty() ? "không thấy" : "có");
             int fingerprint = Objects.hash("call", caller);
             if (state.ringing && Objects.equals(state.callFingerprint, fingerprint)) return;
@@ -577,7 +579,8 @@ public final class BridgeListener extends NotificationListenerService {
             if (action.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_REPLY) return action;
             if (action.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_NONE && fallback == null) {
                 String label = Packet.crop(action.title, 100).toLowerCase(Locale.ROOT);
-                if (label.contains("reply") || label.contains("trả lời") || label.contains("phản hồi")) fallback = action;
+                if (label.contains("reply") || label.contains("trả lời") || label.contains("phản hồi")
+                        || label.equals("답장")) fallback = action;
             }
         }
         return fallback;
