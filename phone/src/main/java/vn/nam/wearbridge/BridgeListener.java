@@ -462,12 +462,15 @@ public final class BridgeListener extends NotificationListenerService {
             if (allowLegacyCallDetection && caller.isEmpty() && !title.equalsIgnoreCase(source.label)
                     && !genericCallTitle(title)) caller = title;
             CallActions sourceActions = CallActions.from(sbn);
+            if (source == PhoneState.Source.MESSENGER && sourceActions != null) {
+                caller = messengerCaller(sourceActions, title);
+            }
             PhoneState.lastProbe = source.label + " · Cuộc gọi đến · tên/số: "
                     + (caller.isEmpty() ? "không thấy" : "có") + " · nút nhận/từ chối: "
                     + (sourceActions == null ? "không có cặp nút hợp lệ" : "có");
             boolean canForward = forwarding(source, fixture, session);
             CallActions actions = canForward && !state.callActionUsed ? sourceActions : null;
-            if (source == PhoneState.Source.MESSENGER) observeTrial(sbn, state, sourceActions, title, canForward);
+            if (source == PhoneState.Source.MESSENGER) observeTrial(sbn, state, sourceActions, caller, canForward);
             if (state.trial != null && state.trial.used) actions = null;
             int fingerprint = Objects.hash("call", caller);
             CallControl current = state.callControl;
@@ -749,14 +752,14 @@ public final class BridgeListener extends NotificationListenerService {
         }
     }
 
-    private void observeTrial(StatusBarNotification sbn, State state, CallActions actions, String title,
+    private void observeTrial(StatusBarNotification sbn, State state, CallActions actions, String caller,
             boolean canForward) {
         boolean eligible = canForward && actions != null && isCallStyle(sbn.getNotification())
                 && PhoneState.messengerTelecomEnabled(this);
         Trial previous = state.trial;
         if (previous != null && previous.key.equals(sbn.getKey())) {
             if (!eligible || previous.ongoing || !previous.original.matches(sbn.getPostTime(), actions)) closeTrial(state);
-            else MessengerConnectionService.updateCaller(previous.telecom, messengerCaller(actions, title));
+            else MessengerConnectionService.updateCaller(previous.telecom, caller);
         }
         if (!eligible) return;
         TrialIdentity identity = new TrialIdentity(sbn, actions);
@@ -774,7 +777,7 @@ public final class BridgeListener extends NotificationListenerService {
         Trial trial = new Trial(sbn.getKey(), state, new CallControl("", sbn.getPostTime(), actions));
         trials.put(identity, trial);
         state.trial = trial;
-        trial.telecom = MessengerConnectionService.offer(getApplicationContext(), messengerCaller(actions, title),
+        trial.telecom = MessengerConnectionService.offer(getApplicationContext(), caller,
                 action -> enqueue(() -> deliverTelecomAction(trial, action)), telecomPlatform.apply(this));
         if (trial.telecom != null) {
             telecomTimer.postDelayed(() -> enqueue(() ->

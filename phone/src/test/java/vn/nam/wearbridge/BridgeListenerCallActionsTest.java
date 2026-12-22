@@ -367,14 +367,15 @@ public final class BridgeListenerCallActionsTest {
         assertNull(invoked.poll());
     }
 
-    @Test public void telecomUsesMessengerTitleInsteadOfNumericCallerLabel() throws Exception {
+    @Test public void telecomAndWearCardUseMessengerTitleInsteadOfNumericCallerLabel() throws Exception {
         optIn();
         StatusBarNotification source = call(MESSENGER, MESSENGER, 46, 1);
         source.getNotification().extras.putParcelable(Notification.EXTRA_CALL_PERSON,
                 new Person.Builder().setName("1234567890000").setKey("fixture-id").build());
         source.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Minh Anh");
-        publish(source);
+        Packet packet = publish(source);
 
+        assertEquals("Minh Anh", packet.sender);
         assertEquals("Minh Anh", MessengerConnectionService.attach(telecom.id).getCallerDisplayName());
     }
 
