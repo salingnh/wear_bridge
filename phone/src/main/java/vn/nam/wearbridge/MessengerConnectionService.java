@@ -170,6 +170,8 @@ public final class MessengerConnectionService extends ConnectionService {
         }
 
         void showCaller(String caller) {
+            PhoneState.lastTelecomCaller = "Nhãn Telecom: " + (caller.isEmpty() ? "trống."
+                    : BridgeListener.isNumericCaller(caller) ? "đã đặt nhãn dạng số." : "đã đặt tên.");
             setCallerDisplayName(caller.isEmpty() ? null : caller,
                     caller.isEmpty() ? TelecomManager.PRESENTATION_UNKNOWN : TelecomManager.PRESENTATION_ALLOWED);
         }

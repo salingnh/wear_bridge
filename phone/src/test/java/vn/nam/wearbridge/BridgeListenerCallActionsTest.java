@@ -341,6 +341,43 @@ public final class BridgeListenerCallActionsTest {
         assertNull(invoked.poll());
     }
 
+    @Test public void sameUnnamedMessengerCallerWithStableKeyCanBeAnsweredAfterRepost() throws Exception {
+        StatusBarNotification original = call(MESSENGER, MESSENGER, 44, 1);
+        original.getNotification().extras.putParcelable(Notification.EXTRA_CALL_PERSON,
+                new Person.Builder().setKey("fixture-id").build());
+        Packet card = publish(original);
+        replaceActive(repost(original, original.getNotification().when));
+
+        assertEquals(Packet.ACCEPTED, control(card.callToken, Packet.ANSWER));
+        assertEquals(Packet.UNAVAILABLE, control(card.callToken, Packet.DECLINE));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(Packet.ANSWER, invoked.poll());
+        assertNull(invoked.poll());
+    }
+
+    @Test public void sameTitleDoesNotIdentifyRepostedCallWithoutCallerPerson() throws Exception {
+        StatusBarNotification original = call(MESSENGER, MESSENGER, 45, 1);
+        original.getNotification().extras.remove(Notification.EXTRA_CALL_PERSON);
+        original.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Minh Anh");
+        Packet card = publish(original);
+        replaceActive(repost(original, original.getNotification().when));
+
+        assertEquals(Packet.UNAVAILABLE, control(card.callToken, Packet.ANSWER));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNull(invoked.poll());
+    }
+
+    @Test public void telecomUsesMessengerTitleInsteadOfNumericCallerLabel() throws Exception {
+        optIn();
+        StatusBarNotification source = call(MESSENGER, MESSENGER, 46, 1);
+        source.getNotification().extras.putParcelable(Notification.EXTRA_CALL_PERSON,
+                new Person.Builder().setName("1234567890000").setKey("fixture-id").build());
+        source.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Minh Anh");
+        publish(source);
+
+        assertEquals("Minh Anh", MessengerConnectionService.attach(telecom.id).getCallerDisplayName());
+    }
+
     @Test public void sameRingingCallKeepsExistingCardAfterRepostCallback() throws Exception {
         StatusBarNotification original = call(MESSENGER, MESSENGER, 11, 1);
         Packet card = publish(original);

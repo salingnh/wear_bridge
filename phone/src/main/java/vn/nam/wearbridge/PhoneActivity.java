@@ -58,6 +58,7 @@ public final class PhoneActivity extends Activity {
         NotificationManager nm = getSystemService(NotificationManager.class);
         boolean allowed = nm.isNotificationListenerAccessGranted(new ComponentName(this, BridgeListener.class));
         status.setText("Quyền đọc: " + (allowed ? "đã bật" : "chưa bật") + "\n"
-                + PhoneState.lastProbe + "\n" + PhoneState.lastRoute + "\n" + PhoneState.lastWatchAction + "\n" + PhoneState.lastTelecom);
+                + PhoneState.lastProbe + "\n" + PhoneState.lastRoute + "\n" + PhoneState.lastWatchAction + "\n"
+                + PhoneState.lastCallCheck + "\n" + PhoneState.lastTelecom + "\n" + PhoneState.lastTelecomCaller);
     }
 }

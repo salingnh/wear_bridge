@@ -210,7 +210,9 @@ public final class BridgeListener extends NotificationListenerService {
             if (!actions.equals(activeActions)) return false;
             // Reposts can change postTime without changing the ringing call.
             return postTime == activePostTime || (actions.sourceTime() > 0
-                    && actions.sourceTime() <= postTime && !actions.caller().isEmpty());
+                    && actions.sourceTime() <= postTime && (!actions.caller().isEmpty()
+                    || (actions.callerKey() != null && !actions.callerKey().isBlank())
+                    || (actions.callerUri() != null && !actions.callerUri().isBlank())));
         }
     }
 
@@ -743,7 +745,7 @@ public final class BridgeListener extends NotificationListenerService {
     static void controlCall(Packet request, Consumer<String> callback) {
         BridgeListener listener = connected;
         if (listener == null || !listener.enqueue(() -> callback.accept(listener.deliverCallAction(request)))) {
-            callback.accept(Packet.UNAVAILABLE);
+            callback.accept(unavailableCall("Bộ xử lý thông báo chưa sẵn sàng."));
         }
     }
 
@@ -783,13 +785,24 @@ public final class BridgeListener extends NotificationListenerService {
 
     private static String messengerCaller(CallActions actions, String title) {
         String caller = Packet.crop(actions.caller(), 120);
-        if (!caller.isEmpty()) return caller;
-        String announced = announcedCaller(title);
-        if (!announced.isEmpty()) return announced;
-        // This title is for display only. CallControls still validate the source action and call identity.
-        if (title.equalsIgnoreCase(PhoneState.Source.MESSENGER.label)
-                || genericCallTitle(title) || nonIncoming(title.toLowerCase(Locale.ROOT))) return "";
-        return title;
+        if (!caller.isEmpty() && !isNumericCaller(caller)) return caller;
+        String name = announcedCaller(title);
+        if (name.isEmpty()) {
+            String lower = title.toLowerCase(Locale.ROOT);
+            if (!title.equalsIgnoreCase(PhoneState.Source.MESSENGER.label) && !genericCallTitle(title)
+                    && !nonIncoming(lower) && !lower.equals("voice call") && !lower.equals("video call")) {
+                name = title;
+            }
+        }
+        // Display only. Matching the call still uses the source Person and PendingIntents.
+        if (caller.isEmpty() || name.codePoints().anyMatch(Character::isLetter)) return name;
+        return caller;
+    }
+
+    static boolean isNumericCaller(String caller) {
+        return caller.codePoints().anyMatch(Character::isDigit)
+                && caller.codePoints().allMatch(c -> Character.isDigit(c) || Character.isWhitespace(c)
+                        || "+-().".indexOf(c) >= 0);
     }
 
     private void closeTelecomCalls() {
@@ -902,28 +915,41 @@ public final class BridgeListener extends NotificationListenerService {
 
     private String deliverCallAction(Packet request) {
         long now = System.currentTimeMillis();
-        if (connected != this || request.expires() <= now || !Packet.isCallAction(request.text)) {
-            return Packet.UNAVAILABLE;
-        }
+        if (connected != this) return unavailableCall("Truy cập thông báo đã ngắt.");
+        if (request.expires() <= now) return unavailableCall("Yêu cầu từ Watch8 đã hết hạn.");
+        if (!Packet.isCallAction(request.text)) return unavailableCall("Nút gọi không hợp lệ.");
         try {
             for (StatusBarNotification sbn : getActiveNotifications()) {
                 State state = items.get(sbn.getKey());
                 CallControl control = state == null ? null : state.callControl;
-                if (control == null || !state.ringing || state.callActionUsed || !control.token().equals(request.id)
-                        || (state.trial != null && state.trial.used)
-                        || state.callTime + Packet.CALL_TTL <= now
-                        || !forwarding(sbn)) continue;
+                if (control == null || !control.token().equals(request.id)) continue;
+                if (!state.ringing || state.callActionUsed || (state.trial != null && state.trial.used)) {
+                    return unavailableCall("Cuộc gọi đã đổi trạng thái hoặc đã có thao tác.");
+                }
+                if (state.callTime + Packet.CALL_TTL <= now) {
+                    return unavailableCall("Thẻ gọi trên Watch8 đã hết hạn.");
+                }
                 CallActions actions = CallActions.from(sbn);
-                if (!control.matches(sbn.getPostTime(), actions) || connected != this || !forwarding(sbn)) {
-                    return Packet.UNAVAILABLE;
+                if (connected != this || !forwarding(sbn)) {
+                    return unavailableCall("Nguồn gọi hoặc truy cập thông báo đã tắt.");
+                }
+                if (!control.matches(sbn.getPostTime(), actions)) {
+                    return unavailableCall("Thông báo đang reo hoặc nút nguồn không còn khớp.");
                 }
                 sendCallAction(state, actions, Packet.ANSWER.equals(request.text));
+                PhoneState.lastCallCheck = "Nút gọi Watch8: đã chuyển đến ứng dụng gốc.";
                 return Packet.ACCEPTED;
             }
-            return Packet.UNAVAILABLE;
+            return unavailableCall("Không còn thông báo đang reo khớp với thẻ Watch8.");
         } catch (PendingIntent.CanceledException | RuntimeException e) {
+            PhoneState.lastCallCheck = "Nút gọi Watch8: không chuyển được thao tác đến ứng dụng gốc.";
             return Packet.FAILED;
         }
+    }
+
+    private static String unavailableCall(String reason) {
+        PhoneState.lastCallCheck = "Nút gọi Watch8: " + reason;
+        return Packet.UNAVAILABLE;
     }
 
     static ActivityOptions callActivityOptions(boolean answering, PendingIntent action) {
