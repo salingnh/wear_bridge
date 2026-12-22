@@ -1,24 +1,18 @@
 package vn.nam.wearbridge;
 
 import android.app.ActivityOptions;
-import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Person;
 import android.app.RemoteInput;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.SystemClock;
 import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
-import android.telecom.DisconnectCause;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -42,7 +36,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 public final class BridgeListener extends NotificationListenerService {
     static final int PENDING_IMAGES = 2;
@@ -56,13 +49,6 @@ public final class BridgeListener extends NotificationListenerService {
             new ArrayBlockingQueue<>(PENDING_IMAGES), action -> new Thread(action, "wear-bridge-images"));
     private final ImageReader imageReader;
     private final PacketSender packetSender;
-    private final Function<Context, MessengerConnectionService.Platform> telecomPlatform;
-    private final Handler telecomTimer = new Handler(Looper.getMainLooper());
-    private final SharedPreferences.OnSharedPreferenceChangeListener telecomSettings = (prefs, key) -> {
-        if ((key == null || PhoneState.MESSENGER_TELECOM.equals(key) || "probe_only".equals(key)
-                || PhoneState.Source.MESSENGER.packages[0].equals(key))
-                && !PhoneState.messengerTelecomEnabled(this)) enqueue(this::closeTelecomCalls);
-    };
     private volatile Object connection;
     private final LinkedHashMap<String, State> items = new LinkedHashMap<>(40, .75f, true) {
         @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, State> entry) {
@@ -82,12 +68,6 @@ public final class BridgeListener extends NotificationListenerService {
     }
 
     BridgeListener(ImageReader imageReader, PacketSender packetSender) {
-        this(imageReader, packetSender, MessengerConnectionService::platform);
-    }
-
-    BridgeListener(ImageReader imageReader, PacketSender packetSender,
-            Function<Context, MessengerConnectionService.Platform> telecomPlatform) {
-        this.telecomPlatform = telecomPlatform;
         this.imageReader = imageReader;
         this.packetSender = packetSender;
     }
@@ -216,37 +196,12 @@ public final class BridgeListener extends NotificationListenerService {
         }
     }
 
-    private record TrialIdentity(String pkg, int uid, PendingIntent answer, PendingIntent decline, long start) {
-        TrialIdentity(StatusBarNotification sbn, CallActions actions) {
-            this(sbn.getPackageName(), sbn.getUid(), actions.answer(), actions.decline(), actions.sourceTime());
-        }
-    }
-
-    private static final class Trial {
-        final String key;
-        final State owner;
-        final CallControl original;
-        final long until = SystemClock.elapsedRealtime() + Packet.CALL_TTL;
-        MessengerConnectionService.Call telecom;
-        boolean used, answerSent, ongoing;
-
-        Trial(String key, State owner, CallControl original) {
-            this.key = key;
-            this.owner = owner;
-            this.original = original;
-        }
-    }
-
-    // Remember attempts briefly across removal/repost, including aliases with identical native intents.
-    private final Map<TrialIdentity, Trial> trials = new HashMap<>();
-
     private static final class State {
         boolean ringing;
         volatile long callTime;
         Integer callFingerprint;
         CallControl callControl;
         boolean callActionUsed;
-        Trial trial;
         final String id = UUID.randomUUID().toString();
         long lastTime;
         volatile long messageEpoch;
@@ -298,15 +253,11 @@ public final class BridgeListener extends NotificationListenerService {
     @Override public void onListenerConnected() {
         connection = new Object();
         connected = this;
-        PhoneState.config(this).registerOnSharedPreferenceChangeListener(telecomSettings);
     }
     @Override public void onListenerDisconnected() {
         connection = null;
         if (connected == this) connected = null;
-        PhoneState.config(this).unregisterOnSharedPreferenceChangeListener(telecomSettings);
         enqueue(() -> {
-            closeTelecomCalls();
-            trials.clear();
             items.values().forEach(this::retire);
             items.clear();
         });
@@ -314,13 +265,7 @@ public final class BridgeListener extends NotificationListenerService {
     @Override public void onDestroy() {
         connection = null;
         if (connected == this) connected = null;
-        PhoneState.config(this).unregisterOnSharedPreferenceChangeListener(telecomSettings);
-        telecomTimer.removeCallbacksAndMessages(null);
-        enqueue(() -> {
-            closeTelecomCalls();
-            trials.clear();
-        });
-        events.shutdown();
+        events.shutdownNow();
         images.shutdownNow();
         super.onDestroy();
     }
@@ -412,7 +357,6 @@ public final class BridgeListener extends NotificationListenerService {
 
     private void retire(State state) {
         invalidateMessages(state);
-        closeTrial(state);
         if (state.ringing) endCall(state);
     }
 
@@ -429,13 +373,7 @@ public final class BridgeListener extends NotificationListenerService {
             long admittedAtOverload) {
         Notification notification = sbn.getNotification();
         if (notification == null || notification.extras == null
-                || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
-            if (source == PhoneState.Source.MESSENGER) {
-                State previous = items.get(sbn.getKey());
-                if (previous != null) closeTrial(previous);
-            }
-            return;
-        }
+                || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
         Bundle extras = notification.extras;
         State state = items.computeIfAbsent(sbn.getKey(), key -> new State());
         String title = Packet.crop(extras.getCharSequence(Notification.EXTRA_TITLE), 120);
@@ -470,8 +408,6 @@ public final class BridgeListener extends NotificationListenerService {
                     + (sourceActions == null ? "không có cặp nút hợp lệ" : "có");
             boolean canForward = forwarding(source, fixture, session);
             CallActions actions = canForward && !state.callActionUsed ? sourceActions : null;
-            if (source == PhoneState.Source.MESSENGER) observeTrial(sbn, state, sourceActions, caller, canForward);
-            if (state.trial != null && state.trial.used) actions = null;
             int fingerprint = Objects.hash("call", caller);
             CallControl current = state.callControl;
             boolean sameControl = actions == null ? current == null
@@ -490,16 +426,6 @@ public final class BridgeListener extends NotificationListenerService {
             return;
         }
         boolean wasRinging = state.ringing;
-        if (state.trial != null) {
-            Trial trial = state.trial;
-            if (trial.key.equals(sbn.getKey()) && trial.answerSent && ongoingHangup(sbn, trial) != null) {
-                trial.ongoing = true;
-                MessengerConnectionService.activate(trial.telecom);
-            } else {
-                closeTrial(state);
-                state.trial = null;
-            }
-        }
         if (wasRinging) endCall(state);
         if (callEvent || wasRinging || source == PhoneState.Source.PHONE) {
             invalidateMessages(state);
@@ -674,6 +600,28 @@ public final class BridgeListener extends NotificationListenerService {
         return "";
     }
 
+    private static String messengerCaller(CallActions actions, String title) {
+        String caller = Packet.crop(actions.caller(), 120);
+        if (!caller.isEmpty() && !isNumericCaller(caller)) return caller;
+        String name = announcedCaller(title);
+        if (name.isEmpty()) {
+            String lower = title.toLowerCase(Locale.ROOT);
+            if (!title.equalsIgnoreCase(PhoneState.Source.MESSENGER.label) && !genericCallTitle(title)
+                    && !nonIncoming(lower) && !lower.equals("voice call") && !lower.equals("video call")) {
+                name = title;
+            }
+        }
+        // Display only. Matching the call still uses the source Person and PendingIntents.
+        if (caller.isEmpty() || name.codePoints().anyMatch(Character::isLetter)) return name;
+        return caller;
+    }
+
+    private static boolean isNumericCaller(String caller) {
+        return caller.codePoints().anyMatch(Character::isDigit)
+                && caller.codePoints().allMatch(c -> Character.isDigit(c) || Character.isWhitespace(c)
+                        || "+-().".indexOf(c) >= 0);
+    }
+
     private record MessageParts(Notification.MessagingStyle.Message latest,
             Notification.MessagingStyle.Message preceding, boolean hasOtherImage) {}
 
@@ -752,170 +700,6 @@ public final class BridgeListener extends NotificationListenerService {
         }
     }
 
-    private void observeTrial(StatusBarNotification sbn, State state, CallActions actions, String caller,
-            boolean canForward) {
-        boolean eligible = canForward && actions != null && isCallStyle(sbn.getNotification())
-                && PhoneState.messengerTelecomEnabled(this);
-        Trial previous = state.trial;
-        if (previous != null && previous.key.equals(sbn.getKey())) {
-            if (!eligible || previous.ongoing || !previous.original.matches(sbn.getPostTime(), actions)) closeTrial(state);
-            else MessengerConnectionService.updateCaller(previous.telecom, caller);
-        }
-        if (!eligible) return;
-        TrialIdentity identity = new TrialIdentity(sbn, actions);
-        long now = SystemClock.elapsedRealtime();
-        trials.values().removeIf(trial -> trial.until <= now
-                && items.values().stream().noneMatch(item -> item.trial == trial));
-        // Treat ambiguous changes under one notification key as the same ringing lifecycle.
-        if (previous != null && state.ringing) return;
-        Trial duplicate = trials.get(identity);
-        if (duplicate != null) {
-            state.trial = duplicate;
-            return;
-        }
-        if (state.callActionUsed || trials.size() >= 128) return;
-        Trial trial = new Trial(sbn.getKey(), state, new CallControl("", sbn.getPostTime(), actions));
-        trials.put(identity, trial);
-        state.trial = trial;
-        trial.telecom = MessengerConnectionService.offer(getApplicationContext(), caller,
-                action -> enqueue(() -> deliverTelecomAction(trial, action)), telecomPlatform.apply(this));
-        if (trial.telecom != null) {
-            telecomTimer.postDelayed(() -> enqueue(() ->
-                    MessengerConnectionService.close(trial.telecom, DisconnectCause.CANCELED)),
-                    Math.max(0, trial.telecom.expires - SystemClock.elapsedRealtime()));
-        }
-    }
-
-    private static String messengerCaller(CallActions actions, String title) {
-        String caller = Packet.crop(actions.caller(), 120);
-        if (!caller.isEmpty() && !isNumericCaller(caller)) return caller;
-        String name = announcedCaller(title);
-        if (name.isEmpty()) {
-            String lower = title.toLowerCase(Locale.ROOT);
-            if (!title.equalsIgnoreCase(PhoneState.Source.MESSENGER.label) && !genericCallTitle(title)
-                    && !nonIncoming(lower) && !lower.equals("voice call") && !lower.equals("video call")) {
-                name = title;
-            }
-        }
-        // Display only. Matching the call still uses the source Person and PendingIntents.
-        if (caller.isEmpty() || name.codePoints().anyMatch(Character::isLetter)) return name;
-        return caller;
-    }
-
-    static boolean isNumericCaller(String caller) {
-        return caller.codePoints().anyMatch(Character::isDigit)
-                && caller.codePoints().allMatch(c -> Character.isDigit(c) || Character.isWhitespace(c)
-                        || "+-().".indexOf(c) >= 0);
-    }
-
-    private void closeTelecomCalls() {
-        for (State state : items.values()) closeTrial(state);
-    }
-
-    private void closeTrial(State state) {
-        if (state.trial != null && state.trial.owner == state) {
-            MessengerConnectionService.close(state.trial.telecom, DisconnectCause.CANCELED);
-        }
-    }
-
-    private static PendingIntent ongoingHangup(StatusBarNotification sbn, Trial trial) {
-        Notification notification = sbn.getNotification();
-        if (notification == null || notification.extras == null || !isCallStyle(notification)
-                || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0
-                || notification.extras.getInt(Notification.EXTRA_CALL_TYPE)
-                        != Notification.CallStyle.CALL_TYPE_ONGOING) return null;
-        CallActions original = trial.original.actions();
-        if (original.sourceTime() <= 0 || notification.when != original.sourceTime()
-                || !(notification.extras.get(Notification.EXTRA_CALL_PERSON) instanceof Person person)) return null;
-        // A display name alone cannot prove that this is the same call.
-        if (original.callerKey() != null && !original.callerKey().trim().isEmpty()
-                ? !original.callerKey().equals(person.getKey())
-                : original.callerUri() == null || original.callerUri().trim().isEmpty()
-                        || !original.callerUri().equals(person.getUri())) return null;
-        Object hangup = notification.extras.get(Notification.EXTRA_HANG_UP_INTENT);
-        return hangup instanceof PendingIntent intent && CallActions.ownedBy(intent, sbn) ? intent : null;
-    }
-
-    private static boolean isCallStyle(Notification notification) {
-        return Build.VERSION.SDK_INT >= 31 && notification != null && notification.extras != null
-                && Notification.CallStyle.class.getName().equals(notification.extras.getString(Notification.EXTRA_TEMPLATE));
-    }
-
-    private void deliverTelecomAction(Trial trial, MessengerConnectionService.Action command) {
-        if (connected != this || !MessengerConnectionService.live(trial.telecom)) return;
-        State state = items.get(trial.key);
-        if (state == null || state.trial != trial) return;
-        try {
-            for (StatusBarNotification sbn : getActiveNotifications(new String[]{trial.key})) {
-                if (!trial.key.equals(sbn.getKey()) || !forwarding(sbn)) continue;
-                if (trial.ongoing) {
-                    if (command != MessengerConnectionService.Action.DISCONNECT) return;
-                    PendingIntent hangup = ongoingHangup(sbn, trial);
-                    if (hangup == null || !telecomActionAllowed(sbn, hangup)
-                            || !MessengerConnectionService.live(trial.telecom)) return;
-                    try {
-                        hangup.send();
-                    } finally {
-                        MessengerConnectionService.close(trial.telecom, DisconnectCause.LOCAL);
-                    }
-                    return;
-                }
-                CallControl control = state.callControl;
-                if (control == null || !state.ringing || state.callTime + Packet.CALL_TTL <= System.currentTimeMillis()
-                        || state.callActionUsed || trial.used) return;
-                CallActions actions = CallActions.from(sbn);
-                if (!isCallStyle(sbn.getNotification()) || !trial.original.matches(sbn.getPostTime(), actions)
-                        || !control.matches(sbn.getPostTime(), actions)) break;
-                boolean answering = command == MessengerConnectionService.Action.ANSWER;
-                if (!telecomActionAllowed(sbn, answering ? actions.answer() : actions.decline())
-                        || !MessengerConnectionService.live(trial.telecom)) {
-                    PhoneState.lastTelecom = "Telecom: thao tác cần mở khóa hoặc xác minh nút nguồn.";
-                    return;
-                }
-                sendCallAction(state, actions, answering);
-                PhoneState.lastTelecom = "Telecom: đã gửi thao tác đến nguồn.";
-                return;
-            }
-            MessengerConnectionService.close(trial.telecom, DisconnectCause.CANCELED);
-        } catch (PendingIntent.CanceledException | RuntimeException ignored) {
-            MessengerConnectionService.close(trial.telecom, DisconnectCause.ERROR);
-        }
-    }
-
-    private boolean telecomActionAllowed(StatusBarNotification sbn, PendingIntent intent) {
-        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
-        if (keyguard == null) return false;
-        if (!keyguard.isKeyguardLocked() && !keyguard.isDeviceLocked()) return true;
-        if (Build.VERSION.SDK_INT < 31 || intent.isActivity() || sbn.getNotification().actions == null) return false;
-        int matches = 0;
-        for (Notification.Action action : sbn.getNotification().actions) {
-            if (!intent.equals(action.actionIntent)) continue;
-            if (action.isAuthenticationRequired()) return false;
-            matches++;
-        }
-        return matches == 1;
-    }
-
-    private void sendCallAction(State state, CallActions actions, boolean answering)
-            throws PendingIntent.CanceledException {
-        // Both surfaces enter on the event executor and claim before sending, including canceled intents.
-        state.callActionUsed = true;
-        state.callControl = null;
-        Trial trial = state.trial;
-        if (trial != null) trial.used = true;
-        PendingIntent action = answering ? actions.answer() : actions.decline();
-        try {
-            ActivityOptions options = callActivityOptions(answering, action);
-            if (options == null) action.send();
-            else action.send(this, 0, null, null, null, null, options.toBundle());
-            if (trial != null) trial.answerSent = answering;
-        } finally {
-            if (trial != null && (!answering || !trial.answerSent)) {
-                MessengerConnectionService.close(trial.telecom, answering ? DisconnectCause.ERROR : DisconnectCause.REJECTED);
-            }
-        }
-    }
-
     private String deliverCallAction(Packet request) {
         long now = System.currentTimeMillis();
         if (connected != this) return unavailableCall("Truy cập thông báo đã ngắt.");
@@ -926,7 +710,7 @@ public final class BridgeListener extends NotificationListenerService {
                 State state = items.get(sbn.getKey());
                 CallControl control = state == null ? null : state.callControl;
                 if (control == null || !control.token().equals(request.id)) continue;
-                if (!state.ringing || state.callActionUsed || (state.trial != null && state.trial.used)) {
+                if (!state.ringing || state.callActionUsed) {
                     return unavailableCall("Cuộc gọi đã đổi trạng thái hoặc đã có thao tác.");
                 }
                 if (state.callTime + Packet.CALL_TTL <= now) {
@@ -939,7 +723,14 @@ public final class BridgeListener extends NotificationListenerService {
                 if (!control.matches(sbn.getPostTime(), actions)) {
                     return unavailableCall("Thông báo đang reo hoặc nút nguồn không còn khớp.");
                 }
-                sendCallAction(state, actions, Packet.ANSWER.equals(request.text));
+                // A tap authorizes at most one source action, even if its outcome cannot be confirmed.
+                state.callActionUsed = true;
+                state.callControl = null;
+                boolean answering = Packet.ANSWER.equals(request.text);
+                PendingIntent action = answering ? actions.answer() : actions.decline();
+                ActivityOptions options = callActivityOptions(answering, action);
+                if (options == null) action.send();
+                else action.send(this, 0, null, null, null, null, options.toBundle());
                 PhoneState.lastCallCheck = "Nút gọi Watch8: đã chuyển đến ứng dụng gốc.";
                 return Packet.ACCEPTED;
             }

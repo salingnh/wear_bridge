@@ -1,7 +1,6 @@
 package vn.nam.wearbridge;
 
 import android.app.ActivityOptions;
-import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Person;
@@ -12,7 +11,6 @@ import android.content.IntentFilter;
 import android.os.Looper;
 import android.os.UserHandle;
 import android.service.notification.StatusBarNotification;
-import android.telecom.Connection;
 import com.google.android.gms.tasks.Tasks;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -25,8 +23,6 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ServiceController;
-import org.robolectric.shadows.ShadowSystemClock;
-import java.time.Duration;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowNotificationListenerService;
@@ -53,20 +49,6 @@ public final class BridgeListenerCallActionsTest {
     private ServiceController<BridgeListener> controller;
     private ShadowNotificationListenerService active;
     private long time = System.currentTimeMillis() - 1000;
-    private final TestTelecom telecom = new TestTelecom();
-
-    private static final class TestTelecom implements MessengerConnectionService.Platform {
-        boolean permitted = true;
-        String id;
-        int adds, removals;
-
-        @Override public boolean add(String id) {
-            this.id = id;
-            adds++;
-            return permitted;
-        }
-        @Override public void unregister() { removals++; }
-    }
 
     @Before public void connect() {
         context = RuntimeEnvironment.getApplication();
@@ -74,7 +56,7 @@ public final class BridgeListenerCallActionsTest {
                 .putBoolean(MESSENGER, true).putBoolean(TELEGRAM, true).commit();
         listener = new BridgeListener(Preview::decode, (unused, packet, current) -> {
             if (current.getAsBoolean()) packets.add(packet);
-        }, unused -> telecom);
+        });
         controller = ServiceController.of(listener, new Intent()).create();
         listener.onListenerConnected();
         active = Shadow.extract(listener);
@@ -90,196 +72,6 @@ public final class BridgeListenerCallActionsTest {
         assertExecutes(ZALO, Packet.ANSWER, 1);
         assertExecutes(MESSENGER, Packet.DECLINE, 2);
         assertExecutes(TELEGRAM, Packet.ANSWER, 3);
-    }
-
-    @Test public void telecomIsOffByDefaultAndIgnoresOtherSourcesAndForeignIntents() throws Exception {
-        publish(call(MESSENGER, MESSENGER, 14, 1));
-        assertEquals(0, telecom.adds);
-        optIn();
-        publish(call(ZALO, ZALO, 15, 1));
-        publish(call(MESSENGER, ZALO, 16, 1));
-        assertEquals(0, telecom.adds);
-    }
-
-    @Test public void telecomUsesMessengerTitleWhenCallerPersonIsMissing() throws Exception {
-        optIn();
-        StatusBarNotification source = call(MESSENGER, MESSENGER, 41, 1);
-        source.getNotification().extras.remove(Notification.EXTRA_CALL_PERSON);
-        source.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Minh Anh");
-        Packet packet = publish(source);
-
-        assertEquals("Minh Anh", MessengerConnectionService.attach(telecom.id).getCallerDisplayName());
-        assertFalse(packet.callToken.isEmpty());
-    }
-
-    @Test public void telecomPrefersCallerPersonToMessengerTitle() throws Exception {
-        optIn();
-        StatusBarNotification source = call(MESSENGER, MESSENGER, 42, 1);
-        source.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Tên ở tiêu đề");
-        publish(source);
-
-        assertEquals("Fixture", MessengerConnectionService.attach(telecom.id).getCallerDisplayName());
-    }
-
-    @Test public void telecomDoesNotDisplayGenericMessengerTitleAsCaller() throws Exception {
-        optIn();
-        StatusBarNotification source = call(MESSENGER, MESSENGER, 43, 1);
-        source.getNotification().extras.remove(Notification.EXTRA_CALL_PERSON);
-        source.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Cuộc gọi đến");
-        publish(source);
-
-        assertNull(MessengerConnectionService.attach(telecom.id).getCallerDisplayName());
-    }
-
-    @Test public void telecomFailurePreservesDataLayerAndRejectsLateServiceCallback() throws Exception {
-        optIn();
-        telecom.permitted = false;
-        Packet card = publish(call(MESSENGER, MESSENGER, 14, 1));
-        assertEquals(1, telecom.adds);
-        assertEquals(1, telecom.removals);
-        assertEquals(Connection.STATE_DISCONNECTED, MessengerConnectionService.attach(telecom.id).getState());
-        assertEquals(Packet.ACCEPTED, control(card.callToken, Packet.ANSWER));
-    }
-
-    @Test public void telecomAsyncRejectionKeepsTheOriginalAction() throws Exception {
-        optIn();
-        Packet card = publish(call(MESSENGER, MESSENGER, 14, 1));
-        MessengerConnectionService.reject(telecom.id);
-        assertEquals(1, telecom.removals);
-        assertEquals(Connection.STATE_DISCONNECTED, MessengerConnectionService.attach(telecom.id).getState());
-        assertEquals(Packet.ACCEPTED, control(card.callToken, Packet.DECLINE));
-    }
-
-    @Test public void telecomRespectsSourceAuthenticationWhileLocked() throws Exception {
-        optIn();
-        StatusBarNotification source = call(MESSENGER, MESSENGER, 14, 1);
-        Notification notification = source.getNotification();
-        PendingIntent answer = (PendingIntent) notification.extras.get(Notification.EXTRA_ANSWER_INTENT);
-        notification.actions = new Notification.Action[]{new Notification.Action.Builder(null, "Answer", answer)
-                .setAuthenticationRequired(true).build()};
-        KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
-        shadowOf(keyguard).setKeyguardLocked(true);
-        publish(source);
-        Connection connection = MessengerConnectionService.attach(telecom.id);
-        connection.onAnswer();
-        control("", Packet.ANSWER);
-        shadowOf(Looper.getMainLooper()).idle();
-        assertNull(invoked.poll());
-        shadowOf(keyguard).setKeyguardLocked(false);
-        connection.onAnswer();
-        control("", Packet.ANSWER);
-        shadowOf(Looper.getMainLooper()).idle();
-        assertEquals(Packet.ANSWER, invoked.poll());
-    }
-
-    @Test public void telecomRepostAndAliasShareOneRegistrationAndOneAction() throws Exception {
-        optIn();
-        StatusBarNotification source = call(MESSENGER, MESSENGER, 14, 1);
-        Packet first = publish(source);
-        Connection connection = MessengerConnectionService.attach(telecom.id);
-        assertEquals(Connection.STATE_RINGING, connection.getState());
-        assertEquals("Fixture", connection.getCallerDisplayName());
-        assertEquals(Connection.STATE_DISCONNECTED, MessengerConnectionService.attach(telecom.id).getState());
-        StatusBarNotification update = repost(source, source.getNotification().when);
-        replaceActive(update);
-        listener.onNotificationPosted(update);
-        StatusBarNotification alias = new StatusBarNotification(source.getPackageName(), source.getOpPkg(),
-                15, null, SOURCE_UID, 42, 0, source.getNotification().clone(), source.getUser(), time++);
-        active.addActiveNotification(alias);
-        listener.onNotificationPosted(alias);
-        Packet second = next();
-        assertEquals(1, telecom.adds);
-        connection.onAnswer();
-        assertEquals(Packet.UNAVAILABLE, control(first.callToken, Packet.DECLINE));
-        assertEquals(Packet.UNAVAILABLE, control(second.callToken, Packet.ANSWER));
-        assertEquals(Connection.STATE_RINGING, connection.getState());
-        shadowOf(Looper.getMainLooper()).idle();
-        assertEquals(Packet.ANSWER, invoked.poll());
-        assertNull(invoked.poll());
-    }
-
-    @Test public void dataLayerWinsRaceAndRemovalDropsLateTelecomCallback() throws Exception {
-        optIn();
-        StatusBarNotification source = call(MESSENGER, MESSENGER, 14, 1);
-        Packet card = publish(source);
-        Connection connection = MessengerConnectionService.attach(telecom.id);
-        assertEquals(Packet.ACCEPTED, control(card.callToken, Packet.DECLINE));
-        connection.onAnswer();
-        listener.onNotificationRemoved(source);
-        assertEquals("clear", next().kind);
-        assertEquals(Connection.STATE_DISCONNECTED, connection.getState());
-        assertEquals(1, telecom.removals);
-        shadowOf(Looper.getMainLooper()).idle();
-        assertEquals(Packet.DECLINE, invoked.poll());
-        assertNull(invoked.poll());
-    }
-
-    @Test public void removalWhileRingingClosesTelecomWithoutSendingDecline() throws Exception {
-        optIn();
-        StatusBarNotification source = call(MESSENGER, MESSENGER, 14, 1);
-        publish(source);
-        Connection connection = MessengerConnectionService.attach(telecom.id);
-        listener.cancelAllNotifications();
-        listener.onNotificationRemoved(source);
-        assertEquals("clear", next().kind);
-        assertEquals(Connection.STATE_DISCONNECTED, connection.getState());
-        connection.onDisconnect();
-        control("", Packet.ANSWER);
-        shadowOf(Looper.getMainLooper()).idle();
-        assertNull(invoked.poll());
-        assertEquals(1, telecom.removals);
-    }
-
-    @Test public void telecomClosesOnSwitchOffAndExpiry() throws Exception {
-        optIn();
-        Packet first = publish(call(MESSENGER, MESSENGER, 14, 1));
-        Connection connection = MessengerConnectionService.attach(telecom.id);
-        PhoneState.config(context).edit().putBoolean(PhoneState.MESSENGER_TELECOM, false).commit();
-        shadowOf(Looper.getMainLooper()).idle();
-        control("", Packet.ANSWER);
-        assertEquals(Connection.STATE_DISCONNECTED, connection.getState());
-        assertEquals(Packet.ACCEPTED, control(first.callToken, Packet.ANSWER));
-        optIn();
-        Packet second = publish(call(MESSENGER, MESSENGER, 15, 1));
-        Connection expiring = MessengerConnectionService.attach(telecom.id);
-        ShadowSystemClock.advanceBy(Duration.ofMillis(Packet.CALL_TTL + 1));
-        shadowOf(Looper.getMainLooper()).idle();
-        control("", Packet.ANSWER);
-        assertEquals(Connection.STATE_DISCONNECTED, expiring.getState());
-        assertEquals(2, telecom.removals);
-        assertFalse(second.callToken.isEmpty());
-    }
-
-    @Test public void onlyCorrelatedOngoingSourceCanActivateAndSupplyHangup() throws Exception {
-        optIn();
-        StatusBarNotification source = call(MESSENGER, MESSENGER, 14, 1);
-        Packet card = publish(source);
-        Connection connection = MessengerConnectionService.attach(telecom.id);
-        assertEquals(Packet.ACCEPTED, control(card.callToken, Packet.ANSWER));
-        assertEquals(Connection.STATE_RINGING, connection.getState());
-        Notification ongoing = new Notification.Builder(context, "source-calls")
-                .setWhen(source.getNotification().when)
-                .setStyle(Notification.CallStyle.forOngoingCall(
-                        new Person.Builder().setName("Fixture").setKey("fixture-id").build(),
-                        action(MESSENGER, 500, "hangup"))).build();
-        StatusBarNotification update = new StatusBarNotification(MESSENGER, MESSENGER,
-                14, null, SOURCE_UID, 42, 0, ongoing, source.getUser(), time++);
-        replaceActive(update);
-        listener.onNotificationPosted(update);
-        assertEquals("clear", next().kind);
-        assertEquals(Connection.STATE_ACTIVE, connection.getState());
-        connection.onDisconnect();
-        connection.onDisconnect();
-        control("", Packet.ANSWER);
-        assertEquals(Connection.STATE_DISCONNECTED, connection.getState());
-        shadowOf(Looper.getMainLooper()).idle();
-        assertEquals(Packet.ANSWER, invoked.poll());
-        assertEquals("hangup", invoked.poll());
-        assertNull(invoked.poll());
-    }
-
-    private void optIn() {
-        PhoneState.config(context).edit().putBoolean(PhoneState.MESSENGER_TELECOM, true).commit();
     }
 
     @Test @Config(sdk = 36)
@@ -341,6 +133,33 @@ public final class BridgeListenerCallActionsTest {
         assertNull(invoked.poll());
     }
 
+    @Test public void wearCardUsesMessengerTitleWhenCallerPersonIsMissing() throws Exception {
+        StatusBarNotification source = call(MESSENGER, MESSENGER, 41, 1);
+        source.getNotification().extras.remove(Notification.EXTRA_CALL_PERSON);
+        source.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Minh Anh");
+        Packet packet = publish(source);
+
+        assertEquals("Minh Anh", packet.sender);
+        assertFalse(packet.callToken.isEmpty());
+    }
+
+    @Test public void wearCardPrefersCallerPersonToMessengerTitle() throws Exception {
+        StatusBarNotification source = call(MESSENGER, MESSENGER, 42, 1);
+        source.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Tên ở tiêu đề");
+        Packet packet = publish(source);
+
+        assertEquals("Fixture", packet.sender);
+    }
+
+    @Test public void wearCardDoesNotDisplayGenericMessengerTitleAsCaller() throws Exception {
+        StatusBarNotification source = call(MESSENGER, MESSENGER, 43, 1);
+        source.getNotification().extras.remove(Notification.EXTRA_CALL_PERSON);
+        source.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Cuộc gọi đến");
+        Packet packet = publish(source);
+
+        assertEquals("", packet.sender);
+    }
+
     @Test public void sameUnnamedMessengerCallerWithStableKeyCanBeAnsweredAfterRepost() throws Exception {
         StatusBarNotification original = call(MESSENGER, MESSENGER, 44, 1);
         original.getNotification().extras.putParcelable(Notification.EXTRA_CALL_PERSON,
@@ -367,8 +186,7 @@ public final class BridgeListenerCallActionsTest {
         assertNull(invoked.poll());
     }
 
-    @Test public void telecomAndWearCardUseMessengerTitleInsteadOfNumericCallerLabel() throws Exception {
-        optIn();
+    @Test public void wearCardUsesMessengerTitleInsteadOfNumericCallerLabel() throws Exception {
         StatusBarNotification source = call(MESSENGER, MESSENGER, 46, 1);
         source.getNotification().extras.putParcelable(Notification.EXTRA_CALL_PERSON,
                 new Person.Builder().setName("1234567890000").setKey("fixture-id").build());
@@ -376,7 +194,6 @@ public final class BridgeListenerCallActionsTest {
         Packet packet = publish(source);
 
         assertEquals("Minh Anh", packet.sender);
-        assertEquals("Minh Anh", MessengerConnectionService.attach(telecom.id).getCallerDisplayName());
     }
 
     @Test public void sameRingingCallKeepsExistingCardAfterRepostCallback() throws Exception {
@@ -430,7 +247,7 @@ public final class BridgeListenerCallActionsTest {
         int request = id * 100 + revision * 2;
         Notification notification = new Notification.Builder(context, "source-calls")
                 .setWhen(time - 100)
-                .setStyle(Notification.CallStyle.forIncomingCall(new Person.Builder().setName("Fixture").setKey("fixture-id").build(),
+                .setStyle(Notification.CallStyle.forIncomingCall(new Person.Builder().setName("Fixture").build(),
                         action(owner, request, Packet.DECLINE), action(owner, request + 1, Packet.ANSWER)))
                 .build();
         return new StatusBarNotification(source, source, id, null, SOURCE_UID, 42, 0, notification,
