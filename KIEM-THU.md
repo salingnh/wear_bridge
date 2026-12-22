@@ -136,8 +136,8 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 ### Thẻ ứng dụng và cuộc trò chuyện trên Watch8
 
 1. Gửi hai tin Messenger cùng cuộc trò chuyện và hai tin WhatsApp cùng cuộc trò chuyện. Kiểm Wear Bridge có đúng hai thẻ, một cho mỗi app.
-2. Chạm thẻ rồi kiểm tin trước hiện cùng cuộc trò chuyện với tin mới. Gửi thêm tin từ một cuộc trò chuyện khác, kiểm hai luồng tách nhau trong cùng thẻ app. Kiểm mở ảnh và trả lời từ luồng mới nhất.
+2. Mở rộng thẻ để xem các dòng gần đây. Chọn **Mở các tin** rồi kiểm tin trước hiện cùng cuộc trò chuyện với tin mới. Gửi thêm tin từ một cuộc trò chuyện khác, kiểm hai luồng tách nhau trong cùng thẻ app. Kiểm mở ảnh và trả lời từ luồng mới nhất.
 3. Bật **Ưu tiên tin nhắn** trong Wear Bridge rồi thử tin mới sau khi bỏ thẻ cũ. Kiểm trạng thái Không làm phiền và số thẻ gốc chuyển tiếp trong Galaxy Wearable nếu thấy bản sao ngoài Wear Bridge.
 4. Gọi Messenger rồi cúp từ đầu gọi, kiểm thẻ cuộc gọi đứng riêng và tự gỡ.
 
-Danh sách trên Watch8 chỉ giữ tối đa 40 tin gần đây, trong bộ nhớ và trong hạn hiển thị hiện có. Tin thiếu mã cuộc trò chuyện được giữ riêng.
+Danh sách trên Watch8 chỉ giữ tối đa 40 tin gần đây, trong bộ nhớ và trong hạn hiển thị hiện có. Thẻ mang theo bản tóm tắt tối đa 8 tin còn hạn để mở lại sau khi Wear OS dừng tiến trình. Tin thiếu mã cuộc trò chuyện được giữ riêng.

@@ -24,6 +24,7 @@ import static org.robolectric.Shadows.shadowOf;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public final class WatchMessageIdentityTest {
     private final String node = UUID.randomUUID().toString();
+    private final String testApp = "Test-" + node.substring(0, 8);
     private final String scope = UUID.randomUUID().toString();
     private final long time = System.currentTimeMillis() - 100;
     private Context context;
@@ -40,18 +41,18 @@ public final class WatchMessageIdentityTest {
         Packet first = message("first", time, jpeg, UUID.randomUUID().toString());
         Packet second = message("second", time + 1, jpeg, UUID.randomUUID().toString());
         show(first);
-        PendingIntent oldReply = messageCard("Test").actions[0].actionIntent;
+        PendingIntent oldReply = messageCard(testApp).actions[0].actionIntent;
         show(second);
         assertEquals(1, messageCards());
         assertEquals(2, inbox().size());
         assertEquals(inbox().get(0).thread(), inbox().get(1).thread());
         assertTrue(shadowOf(oldReply).isCanceled());
-        assertFalse(shadowOf(messageCard("Test").actions[0].actionIntent).isCanceled());
+        assertFalse(shadowOf(messageCard(testApp).actions[0].actionIntent).isCanceled());
 
-        manager.cancel(MessageInbox.tag("Test"), 4);
+        manager.cancel(MessageInbox.tag(testApp), 4);
         show(first);
         assertEquals(0, messageCards());
-        assertNull(messageCard("Test"));
+        assertNull(messageCard(testApp));
     }
 
     @Test public void photoEnrichmentReplacesTextCardAndOldRevisionCannotUndoIt() throws Exception {
@@ -59,11 +60,11 @@ public final class WatchMessageIdentityTest {
         Packet text = message("same", time, null, token);
         Packet photo = message("same", time + 1, DemoImage.jpeg(), token);
         show(text);
-        PendingIntent originalReply = messageCard("Test").actions[0].actionIntent;
+        PendingIntent originalReply = messageCard(testApp).actions[0].actionIntent;
         show(photo);
         show(text);
         assertEquals(1, messageCards());
-        Notification updated = messageCard("Test");
+        Notification updated = messageCard(testApp);
         assertEquals(Notification.BigPictureStyle.class.getName(), updated.extras.getString(Notification.EXTRA_TEMPLATE));
         assertEquals(originalReply, updated.actions[0].actionIntent);
         assertFalse(shadowOf(originalReply).isCanceled());
@@ -72,13 +73,13 @@ public final class WatchMessageIdentityTest {
 
     @Test public void delayedOlderDeliveryStaysInThreadWithoutReplacingLatestReply() throws Exception {
         show(message("newer", time + 1, null, UUID.randomUUID().toString()));
-        PendingIntent latest = messageCard("Test").actions[0].actionIntent;
+        PendingIntent latest = messageCard(testApp).actions[0].actionIntent;
         show(message("older", time, DemoImage.jpeg(), UUID.randomUUID().toString()));
         assertEquals(1, messageCards());
         assertEquals(2, inbox().size());
         assertNotNull(inbox().get(1).packet().jpeg);
         assertNull(inbox().get(1).reply());
-        assertEquals(latest, messageCard("Test").actions[0].actionIntent);
+        assertEquals(latest, messageCard(testApp).actions[0].actionIntent);
     }
 
     @Test public void legacyPacketWithoutScopeStillAcceptsA320PixelPreview() throws Exception {
@@ -89,10 +90,10 @@ public final class WatchMessageIdentityTest {
         } finally {
             bitmap.recycle();
         }
-        show(new Packet("msg", "legacy", "Test", "Fixture", "Text", time, jpeg.toByteArray()));
+        show(new Packet("msg", "legacy", testApp, "Fixture", "Text", time, jpeg.toByteArray()));
         assertEquals(1, messageCards());
         assertEquals(Notification.BigPictureStyle.class.getName(),
-                messageCard("Test").extras.getString(Notification.EXTRA_TEMPLATE));
+                messageCard(testApp).extras.getString(Notification.EXTRA_TEMPLATE));
     }
 
     @Test public void callCardPostsWithControlsWithoutRequiringCallStylePrivileges() throws Exception {
@@ -165,12 +166,22 @@ public final class WatchMessageIdentityTest {
         var whatsApp = MessageInbox.messages("WhatsApp", time);
         assertNotEquals(messenger.get(0).thread(), messenger.get(1).thread());
         assertEquals(whatsApp.get(0).thread(), whatsApp.get(1).thread());
-        assertEquals(InboxActivity.class.getName(), shadowOf(messageCard("WhatsApp").contentIntent)
-                .getSavedIntent().getComponent().getClassName());
+        Notification whatsAppCard = messageCard("WhatsApp");
+        var opened = shadowOf(whatsAppCard.contentIntent).getSavedIntent();
+        assertEquals(InboxActivity.class.getName(), opened.getComponent().getClassName());
+        assertEquals("Mở các tin", whatsAppCard.actions[0].title.toString());
+        assertEquals("Lan: Ba\nLan: Bốn",
+                whatsAppCard.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString());
+        var cardHistory = MessageInbox.cardHistory(opened, time);
+        assertEquals(2, cardHistory.size());
+        assertEquals("Bốn", cardHistory.get(0).getString("text"));
+        assertEquals("Ba", cardHistory.get(1).getString("text"));
+        assertEquals(cardHistory.get(0).getString("thread"), cardHistory.get(1).getString("thread"));
+        assertTrue(MessageInbox.cardHistory(opened, time + Packet.MESSAGE_TTL + 1).isEmpty());
     }
 
     private java.util.List<MessageInbox.Entry> inbox() {
-        return MessageInbox.messages("Test", time).stream().filter(entry -> node.equals(entry.node()))
+        return MessageInbox.messages(testApp, time).stream().filter(entry -> node.equals(entry.node()))
                 .collect(java.util.stream.Collectors.toList());
     }
 
@@ -181,7 +192,7 @@ public final class WatchMessageIdentityTest {
     }
 
     private Packet message(String id, long at, byte[] jpeg, String replyToken) {
-        return new Packet("msg", id, "Test", "Fixture", "Text", at, jpeg, replyToken, scope);
+        return new Packet("msg", id, testApp, "Fixture", "Text", at, jpeg, replyToken, scope);
     }
 
     private void show(Packet packet) throws Exception {

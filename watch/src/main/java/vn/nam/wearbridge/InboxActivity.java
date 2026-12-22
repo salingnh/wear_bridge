@@ -19,6 +19,7 @@ public final class InboxActivity extends Activity {
         super.onCreate(state);
         String app = getIntent().getData() == null ? "" : getIntent().getData().getSchemeSpecificPart();
         List<MessageInbox.Entry> recent = MessageInbox.messages(app, System.currentTimeMillis());
+        if (recent.isEmpty() && showCardHistory(app)) return;
         if (recent.isEmpty()) {
             startActivity(new Intent(getIntent()).setClass(this, MessageActivity.class));
             finish();
@@ -40,6 +41,30 @@ public final class InboxActivity extends Activity {
             Notification.Action reply = thread.get(0).reply();
             if (reply != null) Ui.button(this, box, "Trả lời", () -> promptReply(reply));
         }
+    }
+
+    private boolean showCardHistory(String app) {
+        List<Bundle> history = MessageInbox.cardHistory(getIntent(), System.currentTimeMillis());
+        if (history.isEmpty()) return false;
+        LinearLayout box = Ui.column(this, 22);
+        Ui.text(this, box, app.isEmpty() ? "Tin nhắn" : app, 19);
+        var threads = new LinkedHashMap<String, List<Bundle>>();
+        for (Bundle item : history) {
+            threads.computeIfAbsent(item.getString("thread"), key -> new ArrayList<>()).add(item);
+        }
+        for (var thread : threads.values()) {
+            String sender = thread.get(0).getString("sender", "");
+            Ui.text(this, box, sender.isEmpty() ? "Cuộc trò chuyện" : sender, 16);
+            for (int i = thread.size() - 1; i >= 0; i--) {
+                String text = thread.get(i).getString("text", "");
+                if (!text.isEmpty()) Ui.text(this, box, text, 14);
+            }
+        }
+        if (getIntent().getByteArrayExtra("preview") != null) {
+            Ui.button(this, box, "Mở ảnh mới nhất", () ->
+                    startActivity(new Intent(getIntent()).setClass(this, MessageActivity.class)));
+        }
+        return true;
     }
 
     private void promptReply(Notification.Action reply) {
