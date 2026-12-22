@@ -29,6 +29,12 @@ public final class PhoneActivity extends Activity {
         probe.setOnCheckedChangeListener((b, checked) ->
                 PhoneState.config(this).edit().putBoolean("probe_only", checked).apply());
         box.addView(probe);
+        Switch telecom = new Switch(this);
+        telecom.setText("Thử cuộc gọi Messenger qua Telecom (Wear Bridge)");
+        telecom.setChecked(PhoneState.config(this).getBoolean(PhoneState.MESSENGER_TELECOM, false));
+        telecom.setOnCheckedChangeListener((button, checked) ->
+                PhoneState.config(this).edit().putBoolean(PhoneState.MESSENGER_TELECOM, checked).apply());
+        box.addView(telecom);
         status = Ui.text(this, box, "", 15);
         Ui.button(this, box, "Làm mới trạng thái", this::refresh);
         Ui.button(this, box, "Kiểm tra đồng hồ ở gần", () -> PhoneState.nodes(this, nodes -> {
@@ -52,6 +58,6 @@ public final class PhoneActivity extends Activity {
         NotificationManager nm = getSystemService(NotificationManager.class);
         boolean allowed = nm.isNotificationListenerAccessGranted(new ComponentName(this, BridgeListener.class));
         status.setText("Quyền đọc: " + (allowed ? "đã bật" : "chưa bật") + "\n"
-                + PhoneState.lastProbe + "\n" + PhoneState.lastRoute + "\n" + PhoneState.lastWatchAction);
+                + PhoneState.lastProbe + "\n" + PhoneState.lastRoute + "\n" + PhoneState.lastWatchAction + "\n" + PhoneState.lastTelecom);
     }
 }

@@ -1,6 +1,6 @@
 # Wear Bridge · Xem trước giao diện Watch8
 
-Bản `0.2.0-rc.16-ui-preview` có versionCode `16` và dựa trên RC15 `cf4875a32ba86e69a83dc65f670994a1934ac205`. Cặp APK release dùng để thử giao diện #510 trên thiết bị thật. Mẫu trong ứng dụng và các ảnh bên dưới dùng bản debug.
+Bản `0.2.0-rc.16-ui-preview` có versionCode `16` và dựa trên RC15 `cf4875a32ba86e69a83dc65f670994a1934ac205`. Từ RC17, cặp APK release có cả giao diện mới và [thử nghiệm Messenger Telecom](../../KIEM-THU-TELECOM.md) trên thiết bị thật. Mẫu trong ứng dụng và các ảnh bên dưới dùng bản debug.
 
 ## Xem giao diện với dữ liệu mẫu
 

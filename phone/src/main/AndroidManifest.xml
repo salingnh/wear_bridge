@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS"/>
+    <uses-feature android:name="android.software.telecom" android:required="false"/>
     <application android:allowBackup="false" android:icon="@mipmap/ic_wear_launcher" android:roundIcon="@mipmap/ic_wear_launcher" android:label="Wear Bridge" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".PhoneActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
@@ -8,6 +10,10 @@
         </activity>
         <service android:name=".BridgeListener" android:exported="true" android:label="Wear Bridge" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+        </service>
+        <service android:name=".MessengerConnectionService" android:exported="true"
+                 android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter><action android:name="android.telecom.ConnectionService"/></intent-filter>
         </service>
         <service android:name=".PhoneReceiver" android:exported="true">
             <intent-filter>

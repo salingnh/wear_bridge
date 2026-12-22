@@ -42,6 +42,12 @@ final class PhoneState {
     }
     static volatile String lastProbe = "Chưa đọc sự kiện nào.";
     static volatile String lastRoute = "Chưa gửi.";
+    static final String MESSENGER_TELECOM = "messenger_telecom_trial";
+    static volatile String lastTelecom = "Telecom: chưa có cuộc gọi thử.";
+    static boolean messengerTelecomEnabled(Context c) {
+        return config(c).getBoolean(MESSENGER_TELECOM, false)
+                && enabled(c, Source.MESSENGER) && !probeOnly(c);
+    }
     static volatile String lastWatchAction = "Chưa nhận thao tác từ đồng hồ.";
     static SharedPreferences config(Context c) { return c.getSharedPreferences("settings", Context.MODE_PRIVATE); }
     static boolean enabled(Context c, Source source) {
