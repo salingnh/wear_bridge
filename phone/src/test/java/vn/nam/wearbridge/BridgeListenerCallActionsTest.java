@@ -101,6 +101,36 @@ public final class BridgeListenerCallActionsTest {
         assertEquals(0, telecom.adds);
     }
 
+    @Test public void telecomUsesMessengerTitleWhenCallerPersonIsMissing() throws Exception {
+        optIn();
+        StatusBarNotification source = call(MESSENGER, MESSENGER, 41, 1);
+        source.getNotification().extras.remove(Notification.EXTRA_CALL_PERSON);
+        source.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Minh Anh");
+        Packet packet = publish(source);
+
+        assertEquals("Minh Anh", MessengerConnectionService.attach(telecom.id).getCallerDisplayName());
+        assertFalse(packet.callToken.isEmpty());
+    }
+
+    @Test public void telecomPrefersCallerPersonToMessengerTitle() throws Exception {
+        optIn();
+        StatusBarNotification source = call(MESSENGER, MESSENGER, 42, 1);
+        source.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Tên ở tiêu đề");
+        publish(source);
+
+        assertEquals("Fixture", MessengerConnectionService.attach(telecom.id).getCallerDisplayName());
+    }
+
+    @Test public void telecomDoesNotDisplayGenericMessengerTitleAsCaller() throws Exception {
+        optIn();
+        StatusBarNotification source = call(MESSENGER, MESSENGER, 43, 1);
+        source.getNotification().extras.remove(Notification.EXTRA_CALL_PERSON);
+        source.getNotification().extras.putCharSequence(Notification.EXTRA_TITLE, "Cuộc gọi đến");
+        publish(source);
+
+        assertNull(MessengerConnectionService.attach(telecom.id).getCallerDisplayName());
+    }
+
     @Test public void telecomFailurePreservesDataLayerAndRejectsLateServiceCallback() throws Exception {
         optIn();
         telecom.permitted = false;

@@ -105,14 +105,16 @@ public final class MessengerConnectionService extends ConnectionService {
         PhoneState.lastTelecom = "Telecom: đã đóng cuộc gọi Wear Bridge.";
     }
 
-    static synchronized void update(Call call, String caller, boolean active) {
+    static synchronized void updateCaller(Call call, String caller) {
         if (!live(call)) return;
         call.caller = caller;
-        call.active |= active;
-        if (call.connection != null) {
-            call.connection.showCaller(caller);
-            if (active) call.connection.setActive();
-        }
+        if (call.connection != null) call.connection.showCaller(caller);
+    }
+
+    static synchronized void activate(Call call) {
+        if (!live(call)) return;
+        call.active = true;
+        if (call.connection != null) call.connection.setActive();
     }
 
     private static PhoneAccountHandle handle(Context context) {
