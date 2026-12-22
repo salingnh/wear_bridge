@@ -2,6 +2,8 @@
     <uses-feature android:name="android.hardware.type.watch" android:required="true"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- Optional caller banner. Android leaves this off until it is granted for the app. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <application android:allowBackup="false" android:icon="@mipmap/ic_wear_launcher" android:roundIcon="@mipmap/ic_wear_launcher" android:label="Wear Bridge" android:theme="@android:style/Theme.Material.NoActionBar">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="false"/>
         <activity android:name=".WatchActivity" android:exported="true">

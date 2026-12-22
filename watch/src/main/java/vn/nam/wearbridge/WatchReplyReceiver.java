@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.json.JSONException;
 
 public final class WatchReplyReceiver extends BroadcastReceiver {
-    private static final String INPUT = "reply_text";
+    private static final String INPUT = "reply_text", CARD = "card";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ConcurrentHashMap<String, Object> PENDING = new ConcurrentHashMap<>();
 
@@ -38,7 +38,7 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
         Uri identity = Uri.fromParts("wearbridge", packet.callToken, null);
         Intent intent = new Intent(context, WatchReplyReceiver.class).setData(identity).setAction(action)
                 .putExtra("node", node).putExtra("expires", packet.expires())
-                .putExtra("rpc", packet.requestResponse);
+                .putExtra("rpc", packet.requestResponse).putExtra(CARD, node + ":" + packet.id);
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -52,6 +52,7 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
         if (node == null || identity == null || text.isEmpty()) return;
         String id = identity.getSchemeSpecificPart();
         String key = node + ":" + id;
+        if (call && intent.hasExtra(CARD)) CallBanner.hide(intent.getStringExtra(CARD));
         long now = System.currentTimeMillis();
         if (intent.getLongExtra("expires", 0) <= now) {
             status(context, key, call, "Thông báo đã hết hạn.");
