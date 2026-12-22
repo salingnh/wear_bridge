@@ -9,7 +9,7 @@
         </activity>
         <activity android:name=".CallActivity" android:exported="false"/>
         <activity android:name=".MessageActivity" android:exported="false"/>
-        <receiver android:name=".MessageGroups" android:exported="false"/>
+        <activity android:name=".InboxActivity" android:exported="false"/>
         <receiver android:name=".WatchReplyReceiver" android:exported="false"/>
         <service android:name=".WatchReceiver" android:exported="true">
             <intent-filter>

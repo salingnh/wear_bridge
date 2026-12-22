@@ -22,7 +22,6 @@ public final class MessageActivity extends Activity {
         super.onCreate(state);
         LinearLayout box = Ui.column(this, 25);
         Intent intent = getIntent();
-        MessageGroups.removeIfEmpty(this, intent.getStringExtra(MessageGroups.GROUP));
         long now = System.currentTimeMillis();
         // Already-posted notifications from earlier versions can still contain the encoded packet.
         if (!intent.hasExtra(EXPIRES)) {

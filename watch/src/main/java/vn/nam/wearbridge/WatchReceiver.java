@@ -13,7 +13,7 @@ import java.util.List;
 
 public final class WatchReceiver extends WearableListenerService {
     static final String MSG_HIGH = "relay_messages_high_v1";
-    private static final String MSG = "relay_messages_v1", CALL = "relay_calls_v1";
+    static final String MSG = "relay_messages_v1", CALL = "relay_calls_v1";
     static final String REPLY_STATUS = "relay_reply_status";
     static volatile String last = "Chưa nhận sự kiện.";
     // Keep only transient event IDs/timestamps in memory; no bodies or images in this map.
@@ -65,68 +65,41 @@ public final class WatchReceiver extends WearableListenerService {
             }
             if (!nm.areNotificationsEnabled()) { last = "Đã nhận dữ liệu, chưa được phép hiện thông báo."; return; }
             channels(context);
-            boolean call = "call".equals(p.kind);
-            String title = p.sender.isEmpty() ? (call ? "Cuộc gọi đến" : p.app) : p.sender;
-            String line = call ? (p.sender.isEmpty() ? p.app : "Cuộc gọi đến") :
-                    p.text.isEmpty() ? "Ảnh xem trước · " + p.app : p.text;
-            Intent detail = new Intent(context, call ? CallActivity.class : MessageActivity.class)
-                    .setData(Uri.fromParts("wearbridge", id, null));
-            String group = call ? null : MessageGroups.key(p.app);
-            if (call) detail.putExtra("call_time", p.time);
-            else {
-                MessageActivity.putDetails(detail, p);
-                detail.putExtra(MessageGroups.GROUP, group);
+            if ("msg".equals(p.kind)) {
+                MessageInbox.post(context, nm, source, p, replyAction(context, source, p));
+                last = p.jpeg == null ? "Đã nhận tin chữ." : "Đã nhận tin kèm ảnh.";
+                return;
             }
+            String title = p.sender.isEmpty() ? "Cuộc gọi đến" : p.sender;
+            String line = p.sender.isEmpty() ? p.app : "Cuộc gọi đến";
+            Intent detail = new Intent(context, CallActivity.class).setData(Uri.fromParts("wearbridge", id, null))
+                    .putExtra("call_time", p.time);
             PendingIntent open = PendingIntent.getActivity(context, 0, detail,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            String channel = call ? CALL : priorityMessages(context) ? MSG_HIGH : MSG;
-            if (!call) {
-                for (var entry : nm.getActiveNotifications()) {
-                    if (entry.getId() == 1 && id.equals(entry.getTag())) {
-                        channel = entry.getNotification().getChannelId();
-                        break;
-                    }
-                }
-            }
-            Notification hidden = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)
-                .setContentTitle("Wear Bridge").setContentText(call ? "Có cuộc gọi đến" : "Có tin nhắn mới").build();
+            Notification hidden = new Notification.Builder(context, CALL).setSmallIcon(R.drawable.ic_bridge)
+                    .setContentTitle("Wear Bridge").setContentText("Có cuộc gọi đến").build();
             long remaining = p.expires() - System.currentTimeMillis();
             if (remaining <= 0) return;
-            Notification.Builder n = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)
-                .setContentTitle(title).setContentText(line).setSubText(p.app)
-                .setWhen(p.time).setShowWhen(!call).setAutoCancel(!call).setContentIntent(open)
-                .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
-                .setCategory(call ? Notification.CATEGORY_CALL : Notification.CATEGORY_MESSAGE)
-                .setLocalOnly(true).setOnlyAlertOnce(true).setTimeoutAfter(remaining);
-            if (!call) n.setGroup(group).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
-                    .setColor(0xff92e8cb).setDeleteIntent(MessageGroups.onDismiss(context, group));
-            if (call && !p.callToken.isEmpty()) {
+            Notification.Builder n = new Notification.Builder(context, CALL).setSmallIcon(R.drawable.ic_bridge)
+                    .setContentTitle(title).setContentText(line).setSubText(p.app)
+                    .setWhen(p.time).setShowWhen(false).setContentIntent(open)
+                    .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
+                    .setCategory(Notification.CATEGORY_CALL).setLocalOnly(true)
+                    .setOnlyAlertOnce(true).setTimeoutAfter(remaining);
+            if (!p.callToken.isEmpty()) {
                 PendingIntent answer = WatchReplyReceiver.callAction(context, source, p, Packet.ANSWER);
                 PendingIntent decline = WatchReplyReceiver.callAction(context, source, p, Packet.DECLINE);
-                // This relay listener posts an ordinary notification. Android can reject
-                // CallStyle here because the listener does not own a foreground call.
                 n.setColor(0xff92e8cb);
                 n.addAction(new Notification.Action.Builder(
                         Icon.createWithResource(context, android.R.drawable.sym_action_call), "Nhận", answer).build());
                 n.addAction(new Notification.Action.Builder(
                         Icon.createWithResource(context, android.R.drawable.ic_menu_close_clear_cancel),
                         "Từ chối", decline).build());
-            } else {
-                Notification.Action reply = replyAction(context, source, p);
-                if (reply != null) n.addAction(reply);
             }
-            Bitmap image = !call ? decodePreview(p.jpeg) : null;
-            if (image != null) n.setStyle(new Notification.BigPictureStyle().bigPicture(image).setSummaryText(line));
-            else if (!call) n.setStyle(new Notification.BigTextStyle().bigText(line));
-            Notification card = n.build();
-            try {
-                nm.notify(id, 1, card);
-                if (!call) MessageGroups.postSummary(context, nm, channel, group, p.app, p.time);
-            } catch (IllegalArgumentException | SecurityException ignored) {
-                last = "Đã nhận sự kiện, Wear OS từ chối đăng thông báo.";
-                return;
-            }
-            last = call ? "Đã nhận cuộc gọi." : image != null ? "Đã nhận tin kèm ảnh." : "Đã nhận tin chữ.";
+            nm.notify(id, 1, n.build());
+            last = "Đã nhận cuộc gọi.";
+        } catch (IllegalArgumentException | SecurityException ignored) {
+            last = "Wear OS từ chối đăng thông báo.";
         } catch (Exception ignored) { last = "Bỏ qua sự kiện không hợp lệ."; }
     }
 

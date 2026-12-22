@@ -133,10 +133,11 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 ./gradlew :phone:assembleDebug :watch:assembleDebug :phone:testDebugUnitTest :phone:lintDebug :watch:lintDebug
 ```
 
-### Nhóm thông báo và ưu tiên trên Watch8
+### Thẻ ứng dụng và cuộc trò chuyện trên Watch8
 
-1. Gửi hai tin thử qua Zalo và một tin Messenger. Mở danh sách thông báo Watch8, kiểm nhóm theo ứng dụng và mở từng tin để kiểm chữ, ảnh nếu có, và nút trả lời.
-2. Mở Wear Bridge trên Watch8, bật **Ưu tiên tin nhắn** rồi gửi một tin mới. Kiểm cảnh báo nổi nếu đồng hồ cho phép. Có thể tắt công tắc để tin mới về mức thông thường.
-3. Bỏ từng thẻ của một app. Nhóm của app đó tự mất khi thẻ cuối được bỏ. Kiểm cuộc gọi vẫn có thẻ riêng và tự gỡ khi bên gọi cúp máy.
+1. Gửi hai tin Messenger cùng cuộc trò chuyện và hai tin WhatsApp cùng cuộc trò chuyện. Kiểm Wear Bridge có đúng hai thẻ, một cho mỗi app.
+2. Chạm thẻ rồi kiểm tin trước hiện cùng cuộc trò chuyện với tin mới. Gửi thêm tin từ một cuộc trò chuyện khác, kiểm hai luồng tách nhau trong cùng thẻ app. Kiểm mở ảnh và trả lời từ luồng mới nhất.
+3. Bật **Ưu tiên tin nhắn** trong Wear Bridge rồi thử tin mới sau khi bỏ thẻ cũ. Kiểm trạng thái Không làm phiền và số thẻ gốc chuyển tiếp trong Galaxy Wearable nếu thấy bản sao ngoài Wear Bridge.
+4. Gọi Messenger rồi cúp từ đầu gọi, kiểm thẻ cuộc gọi đứng riêng và tự gỡ.
 
-Kênh tin nhắn ưu tiên yêu cầu mức cao, còn Wear OS quyết định thứ tự và có thể áp dụng cài đặt thông báo hoặc Không làm phiền của người dùng. Hệ thống cũng quyết định cách hiển thị thu gọn từng nhóm.
+Danh sách trên Watch8 chỉ giữ tối đa 40 tin gần đây, trong bộ nhớ và trong hạn hiển thị hiện có. Tin thiếu mã cuộc trò chuyện được giữ riêng.

@@ -35,21 +35,23 @@ public final class WatchMessageIdentityTest {
         shadowOf(manager).setNotificationsEnabled(true);
     }
 
-    @Test public void sameJpegForDistinctIdsHasTwoCardsAndReplayCannotRestoreDismissedCard() throws Exception {
+    @Test public void sameJpegForDistinctIdsStaysInThreadAndReplayCannotRestoreDismissedCard() throws Exception {
         byte[] jpeg = DemoImage.jpeg();
         Packet first = message("first", time, jpeg, UUID.randomUUID().toString());
         Packet second = message("second", time + 1, jpeg, UUID.randomUUID().toString());
         show(first);
-        PendingIntent oldReply = card("first").actions[0].actionIntent;
+        PendingIntent oldReply = messageCard("Test").actions[0].actionIntent;
         show(second);
-        assertEquals(2, cards());
+        assertEquals(1, messageCards());
+        assertEquals(2, inbox().size());
+        assertEquals(inbox().get(0).thread(), inbox().get(1).thread());
         assertTrue(shadowOf(oldReply).isCanceled());
-        assertFalse(shadowOf(card("second").actions[0].actionIntent).isCanceled());
+        assertFalse(shadowOf(messageCard("Test").actions[0].actionIntent).isCanceled());
 
-        manager.cancel(node + ":first", 1);
+        manager.cancel(MessageInbox.tag("Test"), 4);
         show(first);
-        assertEquals(1, cards());
-        assertNull(card("first"));
+        assertEquals(0, messageCards());
+        assertNull(messageCard("Test"));
     }
 
     @Test public void photoEnrichmentReplacesTextCardAndOldRevisionCannotUndoIt() throws Exception {
@@ -57,24 +59,26 @@ public final class WatchMessageIdentityTest {
         Packet text = message("same", time, null, token);
         Packet photo = message("same", time + 1, DemoImage.jpeg(), token);
         show(text);
-        PendingIntent originalReply = card("same").actions[0].actionIntent;
+        PendingIntent originalReply = messageCard("Test").actions[0].actionIntent;
         show(photo);
         show(text);
-        assertEquals(1, cards());
-        Notification updated = card("same");
+        assertEquals(1, messageCards());
+        Notification updated = messageCard("Test");
         assertEquals(Notification.BigPictureStyle.class.getName(), updated.extras.getString(Notification.EXTRA_TEMPLATE));
         assertEquals(originalReply, updated.actions[0].actionIntent);
         assertFalse(shadowOf(originalReply).isCanceled());
         assertEquals(text.expires(), shadowOf(originalReply).getSavedIntent().getLongExtra("expires", 0L));
     }
 
-    @Test public void olderFirstDeliveryKeepsItsPhotoCardButCannotAddAnAction() throws Exception {
+    @Test public void delayedOlderDeliveryStaysInThreadWithoutReplacingLatestReply() throws Exception {
         show(message("newer", time + 1, null, UUID.randomUUID().toString()));
+        PendingIntent latest = messageCard("Test").actions[0].actionIntent;
         show(message("older", time, DemoImage.jpeg(), UUID.randomUUID().toString()));
-        assertEquals(2, cards());
-        assertEquals(Notification.BigPictureStyle.class.getName(),
-                card("older").extras.getString(Notification.EXTRA_TEMPLATE));
-        assertTrue(card("older").actions == null || card("older").actions.length == 0);
+        assertEquals(1, messageCards());
+        assertEquals(2, inbox().size());
+        assertNotNull(inbox().get(1).packet().jpeg);
+        assertNull(inbox().get(1).reply());
+        assertEquals(latest, messageCard("Test").actions[0].actionIntent);
     }
 
     @Test public void legacyPacketWithoutScopeStillAcceptsA320PixelPreview() throws Exception {
@@ -86,9 +90,9 @@ public final class WatchMessageIdentityTest {
             bitmap.recycle();
         }
         show(new Packet("msg", "legacy", "Test", "Fixture", "Text", time, jpeg.toByteArray()));
-        assertEquals(1, cards());
+        assertEquals(1, messageCards());
         assertEquals(Notification.BigPictureStyle.class.getName(),
-                card("legacy").extras.getString(Notification.EXTRA_TEMPLATE));
+                messageCard("Test").extras.getString(Notification.EXTRA_TEMPLATE));
     }
 
     @Test public void callCardPostsWithControlsWithoutRequiringCallStylePrivileges() throws Exception {
@@ -145,33 +149,34 @@ public final class WatchMessageIdentityTest {
         assertNull(WatchReplyReceiver.actionResponse(request, wrong.encode(), time));
     }
 
-    @Test public void messageGroupsKeepSourceAndAlertPrioritySeparateFromCalls() throws Exception {
-        show(new Packet("msg", "zalo-one", "Zalo", "Minh", "Một", time, null));
+    @Test public void twoAppsWithTwoMessagesEachProduceTwoCardsAndKeepThreadsSeparate() throws Exception {
+        show(new Packet("msg", "m1", "Messenger", "Minh", "Một", time, null, "", scope));
+        show(new Packet("msg", "m2", "Messenger", "An", "Hai", time + 1, null, "", UUID.randomUUID().toString()));
         WatchReceiver.setPriorityMessages(context, true);
-        show(new Packet("msg", "zalo-two", "Zalo", "An", "Hai", time + 1, null));
-        show(new Packet("msg", "messenger", "Messenger", "Lan", "Ba", time + 2, null));
-        show(new Packet("call", "call", "Zalo", "An", "", time, null));
-        String zalo = card("zalo-one").getGroup();
-        assertEquals(zalo, card("zalo-two").getGroup());
-        assertNotEquals(zalo, card("messenger").getGroup());
+        show(new Packet("msg", "w1", "WhatsApp", "Lan", "Ba", time, null, "", scope));
+        show(new Packet("msg", "w2", "WhatsApp", "Lan", "Bốn", time + 1, null, "", scope));
+        show(new Packet("call", "call", "Messenger", "An", "", time, null));
+        assertEquals(2, messageCards());
+        assertNotEquals(WatchReceiver.MSG_HIGH, messageCard("Messenger").getChannelId());
+        assertEquals(WatchReceiver.MSG_HIGH, messageCard("WhatsApp").getChannelId());
+        assertEquals("Bốn", messageCard("WhatsApp").extras.getCharSequence(Notification.EXTRA_TEXT));
         assertNull(card("call").getGroup());
-        assertNotEquals(WatchReceiver.MSG_HIGH, card("zalo-one").getChannelId());
-        assertEquals(WatchReceiver.MSG_HIGH, card("zalo-two").getChannelId());
-        Notification summary = summary(zalo);
-        assertTrue((summary.flags & Notification.FLAG_GROUP_SUMMARY) != 0);
-        assertEquals(Notification.GROUP_ALERT_CHILDREN, summary.getGroupAlertBehavior());
-        manager.cancel(node + ":zalo-one", 1);
-        MessageGroups.removeIfEmpty(context, zalo);
-        assertNotNull(summary(zalo));
-        manager.cancel(node + ":zalo-two", 1);
-        MessageGroups.removeIfEmpty(context, zalo);
-        assertNull(summary(zalo));
-        assertNotNull(summary(card("messenger").getGroup()));
+        var messenger = MessageInbox.messages("Messenger", time);
+        var whatsApp = MessageInbox.messages("WhatsApp", time);
+        assertNotEquals(messenger.get(0).thread(), messenger.get(1).thread());
+        assertEquals(whatsApp.get(0).thread(), whatsApp.get(1).thread());
+        assertEquals(InboxActivity.class.getName(), shadowOf(messageCard("WhatsApp").contentIntent)
+                .getSavedIntent().getComponent().getClassName());
     }
 
-    private Notification summary(String group) {
+    private java.util.List<MessageInbox.Entry> inbox() {
+        return MessageInbox.messages("Test", time).stream().filter(entry -> node.equals(entry.node()))
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    private Notification messageCard(String app) {
         return Arrays.stream(manager.getActiveNotifications())
-                .filter(entry -> entry.getId() == 3 && group.equals(entry.getTag()))
+                .filter(entry -> MessageInbox.tag(app).equals(entry.getTag()))
                 .map(StatusBarNotification::getNotification).findFirst().orElse(null);
     }
 
@@ -183,9 +188,9 @@ public final class WatchMessageIdentityTest {
         WatchReceiver.show(context, node, packet.encode());
     }
 
-    private int cards() {
+    private int messageCards() {
         return (int) Arrays.stream(manager.getActiveNotifications())
-                .map(StatusBarNotification::getTag).filter(tag -> tag != null && tag.startsWith(node + ":")).count();
+                .map(StatusBarNotification::getTag).filter(tag -> tag != null && tag.startsWith("inbox:")).count();
     }
 
     private Notification card(String id) {
