@@ -1,0 +1,61 @@
+package vn.nam.wearbridge;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import java.util.UUID;
+import org.json.JSONException;
+
+/** Posts synthetic cards: adb shell am broadcast -n vn.nam.wearbridge/.CardFixture --es scene group */
+public final class CardFixture extends BroadcastReceiver {
+    private static final String NODE = "local_fixture", CALL_ID = "fixture-call";
+    private static final String CHAT = "01000000-0000-4000-8000-00000000000";
+
+    @Override public void onReceive(Context context, Intent intent) {
+        String scene = intent.getStringExtra("scene");
+        if (scene == null) return;
+        try {
+            post(context.getApplicationContext(), scene);
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void post(Context context, String scene) throws JSONException {
+        long now = System.currentTimeMillis() - 100;
+        String reply = UUID.randomUUID().toString();
+        switch (scene) {
+            case "direct" -> {
+                show(context, message("d1", "Messenger", "Minh Anh", "Mình tới rồi", now, null, 1, 1, "", true, ""));
+                show(context, message("d2", "Messenger", "Minh Anh", "Anh xuống cổng sau nhé, cổng trước đang sửa đường", now + 1, null, 1, 1, "", true, reply));
+            }
+            case "group" -> {
+                show(context, message("g1", "Zalo", "Lan", "Tối nay ăn gì mọi người?", now, null, 2, 2, "Nhóm nấu ăn cuối tuần", false, ""));
+                show(context, message("g2", "Zalo", "Lan", "Mình mua bún rồi", now + 1, null, 2, 2, "Nhóm nấu ăn cuối tuần", false, ""));
+                show(context, message("g3", "Zalo", "Nguyễn Hoàng Phương Uyên", "Để mình ghé chợ mua thêm rau thơm với chanh", now + 2, null, 2, 3, "Nhóm nấu ăn cuối tuần", false, reply));
+            }
+            case "multi" -> {
+                show(context, message("m1", "WhatsApp", "Minh Anh", "Họp lúc 3 giờ nhé", now, null, 3, 1, "", true, UUID.randomUUID().toString()));
+                show(context, message("m2", "WhatsApp", "Lan", "Đã đặt bàn", now + 1, null, 4, 2, "Nhóm nấu ăn", false, reply));
+            }
+            case "photo" -> show(context, message("p1", "Viber", "Quỳnh", "", now, DemoImage.jpeg(), 5, 4, "", true, reply));
+            case "photos" -> {
+                show(context, message("q1", "Telegram", "Quỳnh", "", now, DemoImage.jpeg(), 6, 4, "", true, ""));
+                show(context, message("q2", "Telegram", "Quỳnh", "Ảnh này nữa", now + 1, DemoImage.jpeg(), 6, 4, "", true, reply));
+            }
+            case "call" -> show(context, new Packet("call", CALL_ID, "Messenger", "Nguyễn Thị Minh Anh", "", now, null, "", "", reply).withRequestResponse());
+            case "clear" -> show(context, new Packet("clear", CALL_ID, "", "", "", now, null));
+            default -> throw new IllegalArgumentException(scene);
+        }
+    }
+
+    private static void show(Context context, Packet packet) throws JSONException {
+        WatchReceiver.show(context, NODE, packet.encode());
+    }
+
+    private static Packet message(String id, String app, String sender, String text, long at, byte[] jpeg,
+            int thread, int person, String conversation, boolean direct, String reply) {
+        return new Packet("msg", id, app, sender, text, at, jpeg, reply, CHAT + thread)
+                .withConversation(CHAT + person, conversation, direct);
+    }
+}

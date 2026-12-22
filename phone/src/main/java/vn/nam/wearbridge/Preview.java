@@ -5,6 +5,7 @@ import android.app.Person;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
@@ -16,6 +17,7 @@ import java.io.InputStream;
 
 final class Preview {
     private static final int JPEG_QUALITY = 85;
+    private static final int AVATAR_EDGE = 80;
     private static final int[] OUTBOUND_EDGES = {288, 240, 192, 160};
     static final Preview NONE = new Preview("không thấy", null, false);
     static final Preview BUSY = new Preview("bỏ qua do hàng đợi ảnh đầy", null, true);
@@ -143,6 +145,34 @@ final class Preview {
     private static Preview encoded(Bitmap bitmap) {
         byte[] jpeg = encode(bitmap);
         return jpeg == null ? UNREADABLE : new Preview("đọc được", jpeg, true);
+    }
+
+    /** Small sender picture. URI icons are skipped because reading them could stall call handling. */
+    static byte[] avatar(Context c, Icon icon) {
+        if (icon == null || icon.getType() == Icon.TYPE_URI || icon.getType() == Icon.TYPE_URI_ADAPTIVE_BITMAP) return null;
+        try {
+            Drawable drawable = icon.loadDrawable(c);
+            if (drawable == null) return null;
+            Bitmap bitmap = Bitmap.createBitmap(AVATAR_EDGE, AVATAR_EDGE, Bitmap.Config.ARGB_8888);
+            try {
+                Canvas canvas = new Canvas(bitmap);
+                canvas.drawColor(0xff173831);
+                drawable.setBounds(0, 0, AVATAR_EDGE, AVATAR_EDGE);
+                drawable.draw(canvas);
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                for (int quality : new int[]{80, 60, 40}) {
+                    out.reset();
+                    if (bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out) && out.size() <= Packet.MAX_AVATAR) {
+                        return out.toByteArray();
+                    }
+                }
+            } finally {
+                bitmap.recycle();
+            }
+        } catch (RuntimeException ignored) {
+            // The watch draws an initial instead.
+        }
+        return null;
     }
 
     static int sampleSize(int edge) {

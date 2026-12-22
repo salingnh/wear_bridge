@@ -2,18 +2,17 @@ package vn.nam.wearbridge;
 
 import android.app.*;
 import android.content.Context;
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.drawable.Icon;
-import android.net.Uri;
 import com.google.android.gms.wearable.*;
 import java.util.LinkedHashMap;
 import java.util.List;
 
 public final class WatchReceiver extends WearableListenerService {
     static final String MSG_HIGH = "relay_messages_high_v1";
-    static final String MSG = "relay_messages_v1", CALL = "relay_calls_v1";
+    static final String MSG = "relay_messages_v1", CALL = "relay_calls_v2";
+    private static final String CALL_V1 = "relay_calls_v1";
+    private static final long[] RING = {0, 700, 400, 700, 400, 700};
     static final String REPLY_STATUS = "relay_reply_status";
     static volatile String last = "Chưa nhận sự kiện.";
     // Keep only transient event IDs/timestamps in memory; no bodies or images in this map.
@@ -28,8 +27,15 @@ public final class WatchReceiver extends WearableListenerService {
     };
     static void channels(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        NotificationChannel calls = new NotificationChannel(CALL, "Cuộc gọi chuyển tiếp", NotificationManager.IMPORTANCE_HIGH);
-        calls.enableVibration(true);
+        // A channel's vibration is fixed once created, so the longer pattern needs a new channel.
+        NotificationChannel previous = nm.getNotificationChannel(CALL_V1);
+        NotificationChannel calls = new NotificationChannel(CALL, "Cuộc gọi chuyển tiếp",
+                previous == null ? NotificationManager.IMPORTANCE_HIGH : previous.getImportance());
+        calls.setVibrationPattern(RING);
+        if (previous != null) {
+            calls.enableVibration(previous.shouldVibrate());
+            calls.setSound(previous.getSound(), previous.getAudioAttributes());
+        }
         calls.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         NotificationChannel messages = new NotificationChannel(MSG, "Tin nhắn chuyển tiếp", NotificationManager.IMPORTANCE_DEFAULT);
         messages.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
@@ -40,6 +46,7 @@ public final class WatchReceiver extends WearableListenerService {
         priority.enableVibration(true);
         priority.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         nm.createNotificationChannels(List.of(calls, messages, replies, priority));
+        if (previous != null) nm.deleteNotificationChannel(CALL_V1);
     }
     @Override public void onMessageReceived(MessageEvent message) {
         if (!Packet.PATH.equals(message.getPath())) return;
@@ -61,7 +68,7 @@ public final class WatchReceiver extends WearableListenerService {
             WATERMARK.put(id, p.time);
             NotificationManager nm = context.getSystemService(NotificationManager.class);
             if ("clear".equals(p.kind)) {
-                nm.cancel(id, 1); last = "Đã nhận trạng thái kết thúc."; return;
+                nm.cancel(id, CallCard.CARD_ID); last = "Đã nhận trạng thái kết thúc."; return;
             }
             if (!nm.areNotificationsEnabled()) { last = "Đã nhận dữ liệu, chưa được phép hiện thông báo."; return; }
             channels(context);
@@ -70,33 +77,9 @@ public final class WatchReceiver extends WearableListenerService {
                 last = p.jpeg == null ? "Đã nhận tin chữ." : "Đã nhận tin kèm ảnh.";
                 return;
             }
-            String title = p.sender.isEmpty() ? "Cuộc gọi đến" : p.sender;
-            String line = p.sender.isEmpty() ? p.app : "Cuộc gọi đến";
-            Intent detail = new Intent(context, CallActivity.class).setData(Uri.fromParts("wearbridge", id, null))
-                    .putExtra("call_time", p.time);
-            PendingIntent open = PendingIntent.getActivity(context, 0, detail,
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            Notification hidden = new Notification.Builder(context, CALL).setSmallIcon(R.drawable.ic_bridge)
-                    .setContentTitle("Wear Bridge").setContentText("Có cuộc gọi đến").build();
             long remaining = p.expires() - System.currentTimeMillis();
             if (remaining <= 0) return;
-            Notification.Builder n = new Notification.Builder(context, CALL).setSmallIcon(R.drawable.ic_bridge)
-                    .setContentTitle(title).setContentText(line).setSubText(p.app)
-                    .setWhen(p.time).setShowWhen(false).setContentIntent(open)
-                    .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
-                    .setCategory(Notification.CATEGORY_CALL).setLocalOnly(true)
-                    .setOnlyAlertOnce(true).setTimeoutAfter(remaining);
-            if (!p.callToken.isEmpty()) {
-                PendingIntent answer = WatchReplyReceiver.callAction(context, source, p, Packet.ANSWER);
-                PendingIntent decline = WatchReplyReceiver.callAction(context, source, p, Packet.DECLINE);
-                n.setColor(0xff92e8cb);
-                n.addAction(new Notification.Action.Builder(
-                        Icon.createWithResource(context, android.R.drawable.sym_action_call), "Nhận", answer).build());
-                n.addAction(new Notification.Action.Builder(
-                        Icon.createWithResource(context, android.R.drawable.ic_menu_close_clear_cancel),
-                        "Từ chối", decline).build());
-            }
-            nm.notify(id, 1, n.build());
+            CallCard.post(context, nm, id, source, p, remaining);
             last = "Đã nhận cuộc gọi.";
         } catch (IllegalArgumentException | SecurityException ignored) {
             last = "Wear OS từ chối đăng thông báo.";

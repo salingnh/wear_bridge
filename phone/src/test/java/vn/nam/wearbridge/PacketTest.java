@@ -19,6 +19,25 @@ public final class PacketTest {
         assertEquals("Ảnh đây 📷", q.text);
         assertArrayEquals(image, q.jpeg);
     }
+    @Test public void avatarRoundTripsAndTheLargestPacketStillFits() throws Exception {
+        byte[] avatar = new byte[Packet.MAX_AVATAR];
+        byte[] image = new byte[Packet.MAX_IMAGE];
+        String token = "d36a917d-7afd-479e-a3d7-2b8dfacd56e4";
+        // Control characters expand sixfold in JSON.
+        String name = "a" + "\u0001".repeat(118) + "a";
+        Packet largest = new Packet("msg", "ab", "a" + "\u0001".repeat(38) + "a", name,
+                "a" + "\u0001".repeat(498) + "a", NOW, image, token, token)
+                .withConversation(token, name, true).withAvatar(avatar).withRequestResponse();
+        byte[] encoded = largest.encode();
+        // Android's encoder also escapes slashes, about one Base64 character in 64.
+        assertTrue(encoded.length + (Packet.MAX_IMAGE + Packet.MAX_AVATAR) * 4 / 3 / 64 < Packet.LIMIT);
+        Packet decoded = Packet.decode(encoded, NOW);
+        assertArrayEquals(avatar, decoded.avatar);
+        assertArrayEquals(image, decoded.jpeg);
+        assertArrayEquals(avatar, Packet.decode(new Packet("call", "ab", "Zalo", "Ánh", "", NOW, null)
+                .withAvatar(avatar).encode(), NOW).avatar);
+        assertNull(new Packet("msg", "ab", "Zalo", "Ánh", "", NOW, null).withAvatar(new byte[Packet.MAX_AVATAR + 1]).avatar);
+    }
     @Test public void staleCallAndFutureMessageAreIgnored() throws Exception {
         assertNull(Packet.decode(new Packet("call","ab","Zalo","","",NOW-30_000,null).encode(), NOW));
         assertNull(Packet.decode(new Packet("msg","ab","Zalo","","",NOW+20_000,null).encode(), NOW));

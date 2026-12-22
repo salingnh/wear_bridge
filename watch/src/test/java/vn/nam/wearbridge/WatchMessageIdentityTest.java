@@ -73,7 +73,8 @@ public final class WatchMessageIdentityTest {
         show(text);
         assertEquals(1, messageCards());
         Notification updated = messageCard(testApp);
-        assertEquals(Notification.BigPictureStyle.class.getName(), updated.extras.getString(Notification.EXTRA_TEMPLATE));
+        assertEquals(1, cardMessages(updated).size());
+        assertArrayEquals(photo.jpeg, read(cardMessages(updated).get(0).getDataUri()));
         assertEquals(originalReply, updated.actions[0].actionIntent);
         assertFalse(shadowOf(originalReply).isCanceled());
         assertEquals(text.expires(), shadowOf(originalReply).getSavedIntent().getLongExtra("expires", 0L));
@@ -100,19 +101,20 @@ public final class WatchMessageIdentityTest {
         }
         show(new Packet("msg", "legacy", testApp, "Fixture", "Text", time, jpeg.toByteArray()));
         assertEquals(1, messageCards());
-        assertEquals(Notification.BigPictureStyle.class.getName(),
-                messageCard(testApp).extras.getString(Notification.EXTRA_TEMPLATE));
+        assertArrayEquals(jpeg.toByteArray(), read(cardMessages(messageCard(testApp)).get(0).getDataUri()));
     }
 
-    @Test public void callCardPostsWithControlsWithoutRequiringCallStylePrivileges() throws Exception {
+    @Test public void callCardShowsNameThenAppAndKeepsButtonsBoundToTheirActions() throws Exception {
         String token = UUID.randomUUID().toString();
         show(new Packet("call", "active", "Zalo", "Fixture", "", time, null, "", "", token));
         Notification incoming = card("active");
         assertNotNull(incoming);
         assertEquals(Notification.CATEGORY_CALL, incoming.category);
-        assertFalse(Notification.CallStyle.class.getName().equals(
-                incoming.extras.getString(Notification.EXTRA_TEMPLATE)));
-        assertNull(incoming.fullScreenIntent);
+        assertEquals("Fixture", incoming.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
+        assertEquals("Zalo", incoming.extras.getCharSequence(Notification.EXTRA_TEXT).toString());
+        assertNull(incoming.extras.getCharSequence(Notification.EXTRA_SUB_TEXT));
+        assertTrue((incoming.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0);
+        assertEquals("Wear Bridge", incoming.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE).toString());
         var open = shadowOf(incoming.contentIntent).getSavedIntent();
         assertEquals(CallActivity.class.getName(), open.getComponent().getClassName());
         assertEquals(time, open.getLongExtra("call_time", 0));
@@ -120,6 +122,9 @@ public final class WatchMessageIdentityTest {
         assertNotNull(CallActivity.activeCall(manager, callTag, time, time));
         assertNull(CallActivity.activeCall(manager, callTag, time, time + Packet.CALL_TTL));
         assertEquals(2, incoming.actions.length);
+        assertEquals("Nhận", incoming.actions[0].title.toString());
+        assertEquals("Từ chối", incoming.actions[1].title.toString());
+        assertNull(incoming.fullScreenIntent);
         PendingIntent answer = incoming.actions[0].actionIntent;
         PendingIntent decline = incoming.actions[1].actionIntent;
         assertNotEquals(answer, decline);
@@ -177,9 +182,9 @@ public final class WatchMessageIdentityTest {
         Notification whatsAppCard = messageCard("WhatsApp");
         var opened = shadowOf(whatsAppCard.contentIntent).getSavedIntent();
         assertEquals(InboxActivity.class.getName(), opened.getComponent().getClassName());
-        assertEquals("Mở các tin", whatsAppCard.actions[0].title.toString());
-        assertEquals("Lan: Ba\nLan: Bốn",
-                whatsAppCard.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString());
+        assertNull(whatsAppCard.actions);
+        assertEquals(List.of("Ba", "Bốn"), cardMessages(whatsAppCard).stream()
+                .map(message -> message.getText().toString()).collect(java.util.stream.Collectors.toList()));
         var cardHistory = MessageInbox.cardHistory(opened, time);
         assertEquals(2, cardHistory.size());
         assertEquals("Bốn", cardHistory.get(0).getString("text"));
@@ -212,8 +217,7 @@ public final class WatchMessageIdentityTest {
         show(new Packet("msg", "second", testApp, "Fixture", "Khác", time + 1, null, secondToken, secondScope)
                 .withConversation("", "Nhóm hai", false));
         Notification card = messageCard(testApp);
-        assertEquals(1, card.actions.length);
-        assertEquals("Mở các tin", card.actions[0].title.toString());
+        assertNull(card.actions);
         assertNotEquals(inbox().get(0).reply().actionIntent, inbox().get(1).reply().actionIntent);
         Intent intent = shadowOf(card.contentIntent).getSavedIntent();
         try (var controller = Robolectric.buildActivity(InboxActivity.class, intent).setup()) {
@@ -249,6 +253,26 @@ public final class WatchMessageIdentityTest {
             Intent opened = shadowOf(controller.get()).getNextStartedActivity();
             assertEquals(MessageActivity.class.getName(), opened.getComponent().getClassName());
             assertArrayEquals(photo.jpeg, opened.getByteArrayExtra("preview"));
+        }
+    }
+
+    private static List<Notification.MessagingStyle.Message> cardMessages(Notification card) {
+        assertEquals(Notification.MessagingStyle.class.getName(), card.extras.getString(Notification.EXTRA_TEMPLATE));
+        return Notification.MessagingStyle.Message.getMessagesFromBundleArray(
+                card.extras.getParcelableArray(Notification.EXTRA_MESSAGES));
+    }
+
+    private static byte[] read(android.net.Uri uri) throws Exception {
+        assertNotNull(uri);
+        var provider = Robolectric.setupContentProvider(PreviewProvider.class);
+        try (var stream = new android.os.ParcelFileDescriptor.AutoCloseInputStream(provider.openFile(uri, "r"))) {
+            // Robolectric's pipe reports the end of the file until its writer thread has run.
+            byte[] data = stream.readAllBytes();
+            for (int i = 0; i < 100 && data.length == 0; i++) {
+                Thread.sleep(20);
+                data = stream.readAllBytes();
+            }
+            return data;
         }
     }
 

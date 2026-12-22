@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Parcelable;
@@ -99,9 +100,62 @@ public final class BridgeListenerMessagingStylePhotoTest {
         assertTextOnly(post(notification(image(OTHER_IMAGE, time, sender), caption(time, sender))));
     }
 
-    @Test public void adjacentImageWithDifferentTimestampStaysOutOfCaption() throws Exception {
-        assertTextOnly(post(notification(image(OTHER_IMAGE, time - 1, SENDER_WITH_KEY),
-                caption(time, SENDER_WITH_KEY))));
+    @Test public void earlierPhotoInTheSamePostIsSentAsItsOwnMessage() throws Exception {
+        Notification both = notification(image(OTHER_IMAGE, time - 1, SENDER_WITH_KEY), caption(time, SENDER_WITH_KEY));
+        Packet first = post(both);
+        Packet second = next();
+        Packet text = CAPTION.equals(first.text) ? first : second, photo = text == first ? second : first;
+        assertCaption(text, SENDER);
+        assertNull(text.jpeg);
+        assertColor(Color.RED, photo);
+        assertNotEquals(text.id, photo.id);
+        assertTrue(photo.time < text.time);
+        assertEquals("", photo.replyToken);
+        listener.onNotificationPosted(statusBar(both));
+        assertNull("a repost must not send either message again", sent.poll(400, TimeUnit.MILLISECONDS));
+    }
+
+    @Test public void onlyMessagesNewerThanTheLastOneSeenAreAdded() throws Exception {
+        Message seen = new Message("Một", time - 30, SENDER_WITH_KEY);
+        assertEquals("Một", post(notification(seen)).text);
+        Message missed = new Message("Hai", time - 20, SENDER_WITH_KEY);
+        Message own = new Message("Của tôi", time - 10, (Person) null);
+        assertEquals("Hai", post(notification(seen, missed, own, new Message("Ba", time, SENDER_WITH_KEY))).text);
+        assertEquals("Ba", next().text);
+        assertNull(sent.poll(400, TimeUnit.MILLISECONDS));
+    }
+
+    @Test public void oldHistoryInTheFirstPostIsNotReplayed() throws Exception {
+        Message old = new Message("Cũ", time - Packet.MESSAGE_TTL - 1_000, SENDER_WITH_KEY);
+        assertEquals("Mới", post(notification(old, new Message("Mới", time, SENDER_WITH_KEY))).text);
+        assertNull(sent.poll(400, TimeUnit.MILLISECONDS));
+    }
+
+    @Test public void avatarPrefersThePersonAndUsesTheLargeIconOnlyOneToOne() throws Exception {
+        Icon red = Icon.createWithBitmap(bitmap(Color.RED)), blue = Icon.createWithBitmap(bitmap(Color.BLUE));
+        assertAvatar(Color.RED, post(withLargeIcon(blue, false, SENDER_WITH_KEY.toBuilder().setIcon(red).build(), time)));
+        assertAvatar(Color.BLUE, post(withLargeIcon(blue, false, SENDER_WITH_KEY, time + 1)));
+        assertNull(post(withLargeIcon(blue, true, SENDER_WITH_KEY, time + 2)).avatar);
+        Icon unreadable = Icon.createWithContentUri(OWN_IMAGE);
+        assertAvatar(Color.BLUE, post(withLargeIcon(blue, false,
+                SENDER_WITH_KEY.toBuilder().setIcon(unreadable).build(), time + 3)));
+        assertEquals("URI avatars must not block call handling", 0, ownReads.get());
+    }
+
+    private Notification withLargeIcon(Icon icon, boolean group, Person sender, long at) {
+        Notification.MessagingStyle style = new Notification.MessagingStyle(person("Receiver", "receiver", null))
+                .setGroupConversation(group).addMessage("Tin " + at, at, sender);
+        if (group) style.setConversationTitle("Nhóm thử");
+        return new Notification.Builder(context, "fixture").setCategory(Notification.CATEGORY_MESSAGE)
+                .setLargeIcon(icon).setStyle(style).build();
+    }
+
+    private static void assertAvatar(int expected, Packet packet) {
+        assertNotNull(packet.avatar);
+        assertTrue(packet.avatar.length <= Packet.MAX_AVATAR);
+        int pixel = BitmapFactory.decodeByteArray(packet.avatar, 0, packet.avatar.length).getPixel(40, 40);
+        assertEquals(Color.red(expected), Color.red(pixel), 12);
+        assertEquals(Color.blue(expected), Color.blue(pixel), 12);
     }
 
     @Test public void olderImageBehindAnotherPartIsNotReused() throws Exception {
@@ -143,8 +197,16 @@ public final class BridgeListenerMessagingStylePhotoTest {
     }
 
     private Packet post(Notification notification) throws InterruptedException {
-        listener.onNotificationPosted(new StatusBarNotification(SOURCE, SOURCE, 1, null, 10_123, 42, 0,
-                notification, UserHandle.getUserHandleForUid(10_123), time));
+        listener.onNotificationPosted(statusBar(notification));
+        return next();
+    }
+
+    private StatusBarNotification statusBar(Notification notification) {
+        return new StatusBarNotification(SOURCE, SOURCE, 1, null, 10_123, 42, 0,
+                notification, UserHandle.getUserHandleForUid(10_123), time);
+    }
+
+    private Packet next() throws InterruptedException {
         Packet packet = sent.poll(8, TimeUnit.SECONDS);
         assertNotNull("no relay packet arrived", packet);
         assertEquals("msg", packet.kind);

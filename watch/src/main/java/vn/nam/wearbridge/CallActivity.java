@@ -30,7 +30,7 @@ public final class CallActivity extends Activity {
             WatchUi.heading(this, box, "Cuộc gọi đã kết thúc");
             return;
         }
-        WatchUi.caption(this, box, call.extras.getCharSequence(Notification.EXTRA_SUB_TEXT, "Wear Bridge").toString());
+        WatchUi.caption(this, box, CallCard.app(call));
         WatchUi.heading(this, box, call.extras.getCharSequence(Notification.EXTRA_TITLE, "Cuộc gọi đến").toString());
         WatchUi.caption(this, box, "Cuộc gọi đến");
         if (!hasControls(call)) {
@@ -78,7 +78,7 @@ public final class CallActivity extends Activity {
 
     static boolean isRinging(StatusBarNotification entry, long now) {
         Notification call = entry.getNotification();
-        return entry.getId() == 1 && Notification.CATEGORY_CALL.equals(call.category)
+        return entry.getId() == CallCard.CARD_ID && Notification.CATEGORY_CALL.equals(call.category)
                 && call.when > 0 && now < call.when + Packet.CALL_TTL;
     }
 

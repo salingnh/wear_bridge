@@ -5,7 +5,6 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import java.util.ArrayList;
@@ -18,7 +17,7 @@ import java.util.stream.Collectors;
 final class MessageInbox {
     private static final int CARD_ID = 4;
     private static final int LIMIT = 40;
-    private static final int CARD_HISTORY = 8;
+    static final int CARD_HISTORY = 8;
     private static final String HISTORY = "recent_messages";
     private static final LinkedHashMap<String, Entry> RECENT = new LinkedHashMap<>();
 
@@ -30,6 +29,11 @@ final class MessageInbox {
 
     static synchronized List<Entry> messages(String app, long now) {
         return recent(now).stream().filter(entry -> app.equals(entry.packet().app)).collect(Collectors.toList());
+    }
+
+    static synchronized byte[] photo(String node, String id, long now) {
+        Entry entry = RECENT.get(node + ":" + id);
+        return entry == null || entry.packet().expires() <= now ? null : entry.packet().jpeg;
     }
 
     static synchronized Map<String, Entry> sources(long now) {
@@ -78,8 +82,6 @@ final class MessageInbox {
         Entry latest = source.get(0);
         if (!active && latest != incoming) return;
         Packet visible = latest.packet();
-        String app = visible.app.isEmpty() ? "Tin nhắn" : visible.app;
-        String text = visible.text.isEmpty() ? "Ảnh xem trước" : visible.text;
         Intent detail = open(context, visible.app);
         MessageActivity.putDetails(detail, visible);
         putHistory(detail, source);
@@ -87,34 +89,16 @@ final class MessageInbox {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification hidden = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)
                 .setContentTitle("Wear Bridge").setContentText("Có tin nhắn mới").build();
+        boolean singleThread = source.stream().allMatch(entry -> entry.thread().equals(latest.thread()));
         Notification.Builder card = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)
-                .setContentTitle(visible.sender.isEmpty() ? app : visible.sender).setSubText(app)
-                .setContentText(text).setColor(0xff92e8cb).setWhen(visible.time)
+                .setColor(0xff92e8cb).setWhen(visible.time).setShowWhen(true)
                 .setAutoCancel(true).setContentIntent(open).setPublicVersion(hidden)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_MESSAGE)
-                .setLocalOnly(true).setOnlyAlertOnce(previous != null || latest != incoming).setTimeoutAfter(visible.expires() - now);
-        Bitmap image = source.size() == 1 ? WatchReceiver.decodePreview(visible.jpeg) : null;
-        String expanded = expandedText(source);
-        if (image != null) {
-            card.setStyle(new Notification.BigPictureStyle().bigPicture(image).setSummaryText(text));
-        } else {
-            card.setStyle(new Notification.BigTextStyle().bigText(expanded));
-        }
-        boolean singleThread = source.stream().allMatch(entry -> entry.thread().equals(latest.thread()));
+                .setLocalOnly(true).setOnlyAlertOnce(previous != null || latest != incoming)
+                .setTimeoutAfter(visible.expires() - now)
+                .setStyle(MessageCard.style(context, source, singleThread));
         if (singleThread && latest.reply() != null) card.addAction(latest.reply());
-        card.addAction(new Notification.Action.Builder(null, "Mở các tin", open).build());
         manager.notify(tag, CARD_ID, card.build());
-    }
-
-    private static String expandedText(List<Entry> entries) {
-        StringBuilder text = new StringBuilder();
-        for (int i = Math.min(entries.size(), 4) - 1; i >= 0; i--) {
-            Packet packet = entries.get(i).packet();
-            if (text.length() != 0) text.append('\n');
-            if (!packet.sender.isEmpty()) text.append(packet.sender).append(": ");
-            text.append(packet.text.isEmpty() ? "Ảnh xem trước" : Packet.crop(packet.text, 160));
-        }
-        return text.toString();
     }
 
     private static void putHistory(Intent detail, List<Entry> entries) {

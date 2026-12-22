@@ -12,7 +12,7 @@ final class Packet {
     static final String CALL_ACTION = "call-action", CALL_RECEIPT = "call-receipt";
     static final String ANSWER = "answer", DECLINE = "decline";
     static final String ACCEPTED = "accepted", UNAVAILABLE = "unavailable", FAILED = "failed";
-    static final int LIMIT = 48_000, MAX_IMAGE = 28_000;
+    static final int LIMIT = 48_000, MAX_IMAGE = 28_000, MAX_AVATAR = 3_000;
     static final int MAX_PREVIEW_EDGE = 320;
     static final long CALL_TTL = 30_000L, MESSAGE_TTL = 300_000L;
     final String kind, id, app, sender, text, scope;
@@ -22,6 +22,7 @@ final class Packet {
     final boolean requestResponse;
     final String senderIdentity, conversation;
     final boolean direct;
+    final byte[] avatar;
     Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg) {
         this(kind, id, app, sender, text, time, jpeg, "");
     }
@@ -34,11 +35,11 @@ final class Packet {
     }
     Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg, String replyToken,
             String scope, String callToken) {
-        this(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, false, "", "", false);
+        this(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, false, "", "", false, null);
     }
     private Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg,
             String replyToken, String scope, String callToken, boolean requestResponse,
-            String senderIdentity, String conversation, boolean direct) {
+            String senderIdentity, String conversation, boolean direct, byte[] avatar) {
         this.kind = kind;
         this.id = crop(id, 100);
         this.app = crop(app, 40);
@@ -53,15 +54,20 @@ final class Packet {
         this.senderIdentity = senderIdentity;
         this.conversation = crop(conversation, 120);
         this.direct = direct;
+        this.avatar = avatar != null && avatar.length <= MAX_AVATAR ? avatar : null;
     }
     Packet withRequestResponse() {
         if (replyToken.isEmpty() && callToken.isEmpty()) return this;
         return new Packet(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, true,
-                senderIdentity, conversation, direct);
+                senderIdentity, conversation, direct, avatar);
     }
     Packet withConversation(String senderIdentity, String conversation, boolean direct) {
         return new Packet(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, requestResponse,
-                senderIdentity, conversation, direct);
+                senderIdentity, conversation, direct, avatar);
+    }
+    Packet withAvatar(byte[] avatar) {
+        return new Packet(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, requestResponse,
+                senderIdentity, conversation, direct, avatar);
     }
     static String crop(CharSequence s, int limit) {
         if (s == null) return "";
@@ -84,6 +90,7 @@ final class Packet {
         if (!conversation.isEmpty()) o.put("conversation", conversation);
         if (direct) o.put("direct", true);
         if (requestResponse) o.put("rpc", true);
+        if (avatar != null) o.put("avatar", Base64.getEncoder().encodeToString(avatar));
         byte[] bytes = o.toString().getBytes(StandardCharsets.UTF_8);
         if (bytes.length > LIMIT) throw new JSONException("Too large");
         return bytes;
@@ -137,17 +144,23 @@ final class Packet {
         } else if (at < now - MESSAGE_TTL || at > now + 10_000L) {
             return null;
         }
-        String img = o.optString("img", "");
-        byte[] jpeg = null;
-        if ("msg".equals(kind) && !img.isEmpty() && img.length() <= 38_000) {
-            try { jpeg = Base64.getDecoder().decode(img); } catch (IllegalArgumentException ignored) {}
-        }
+        byte[] jpeg = "msg".equals(kind) ? image(o, "img", 38_000) : null;
+        byte[] avatar = "msg".equals(kind) || "call".equals(kind) ? image(o, "avatar", 4_000) : null;
         boolean rpc = o.optBoolean("rpc") && ("call".equals(kind) && !callToken.isEmpty()
                 || "msg".equals(kind) && !reply.isEmpty());
         Packet p = new Packet(kind, id, o.optString("app"), o.optString("from"), body, at, jpeg, reply, scope,
                 callToken, rpc, senderIdentity(o, scope), scope.isEmpty() ? "" : o.optString("conversation"),
-                !scope.isEmpty() && o.optBoolean("direct"));
+                !scope.isEmpty() && o.optBoolean("direct"), avatar);
         return p.expires() <= now ? null : p;
+    }
+    private static byte[] image(JSONObject object, String field, int limit) {
+        String encoded = object.optString(field);
+        if (encoded.isEmpty() || encoded.length() > limit) return null;
+        try {
+            return Base64.getDecoder().decode(encoded);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
     private static String senderIdentity(JSONObject object, String scope) {
         String identity = object.optString("senderIdentity");

@@ -89,7 +89,8 @@ public final class WatchActivity extends Activity {
             String app = tag.substring("inbox:".length());
             if (sources.containsKey(app)) continue;
             Notification notification = active.getNotification();
-            WatchUi.row(this, box, app, notification.extras.getCharSequence(Notification.EXTRA_TEXT, "").toString(),
+            String text = notification.extras.getCharSequence(Notification.EXTRA_TEXT, "").toString();
+            WatchUi.row(this, box, app, text.isEmpty() ? "Ảnh xem trước" : text,
                     () -> open(notification.contentIntent));
         }
         WatchUi.row(this, box, "Cài đặt", "", this::showSettings);
@@ -115,7 +116,7 @@ public final class WatchActivity extends Activity {
             for (StatusBarNotification entry : active) {
                 Notification call = entry.getNotification();
                 String name = call.extras.getCharSequence(Notification.EXTRA_TITLE, "Cuộc gọi đến").toString();
-                String app = call.extras.getCharSequence(Notification.EXTRA_SUB_TEXT, "").toString();
+                String app = CallCard.app(call);
                 String title = name.equals("Cuộc gọi đến") ? name : name + " đang gọi";
                 WatchUi.row(this, calls, title, app,
                         () -> open(call.contentIntent));

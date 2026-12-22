@@ -19,6 +19,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +40,7 @@ import java.util.function.Consumer;
 
 public final class BridgeListener extends NotificationListenerService {
     static final int PENDING_IMAGES = 2;
+    private static final int MAX_UNSEEN = 7;
     private static volatile BridgeListener connected;
     // Admit ordinary posts separately so bursts cannot fill slots needed by removals and replies.
     private final Semaphore pendingPosts = new Semaphore(24);
@@ -83,7 +85,7 @@ public final class BridgeListener extends NotificationListenerService {
     private record Message(PhoneState.Source source, boolean fixture, Object connection, long postTime,
             long time, long admittedAtOverload, long epoch, String name, String body,
             long sourceTime, SenderId senderId, ReplyTarget reply,
-            String conversation, boolean direct) {}
+            String conversation, boolean direct, byte[] avatar) {}
 
     private record SenderId(String key, String uri) {
         static SenderId from(Person person) {
@@ -421,7 +423,9 @@ public final class BridgeListener extends NotificationListenerService {
             state.callControl = actions == null ? null
                     : new CallControl(UUID.randomUUID().toString(), sbn.getPostTime(), actions);
             String token = state.callControl == null ? "" : state.callControl.token();
-            send(new Packet("call", state.id, source.label, caller, "", callTime, null, "", "", token).withRequestResponse(),
+            send(new Packet("call", state.id, source.label, caller, "", callTime, null, "", "", token)
+                    .withAvatar(avatar(notification, person instanceof Person ? (Person) person : null, true))
+                    .withRequestResponse(),
                     () -> state.callTime == callTime && forwarding(source, fixture, session));
             return;
         }
@@ -448,6 +452,40 @@ public final class BridgeListener extends NotificationListenerService {
             invalidateMessages(state);
             return;
         }
+        for (Unseen earlier : unseenMessages(state, extras, message)) {
+            // A picture outside the messages array belongs to the newest message only.
+            forwardMessage(state, sbn, source, fixture, session, admittedAtOverload, earlier.message(), null, title,
+                    "", Preview.source(Bundle.EMPTY, earlier.message(), earlier.preceding()), Preview.NONE);
+        }
+        forwardMessage(state, sbn, source, fixture, session, admittedAtOverload, message, action, title, body,
+                Preview.source(extras, message, parts.preceding()), Preview.missing(message, parts.hasOtherImage()));
+    }
+
+    private record Unseen(Notification.MessagingStyle.Message message, Notification.MessagingStyle.Message preceding) {}
+
+    /** One post can carry several new messages, such as a photo followed by its text. */
+    private static List<Unseen> unseenMessages(State state, Bundle extras, Notification.MessagingStyle.Message newest) {
+        Parcelable[] history = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (newest == null || history == null || history.length < 2) return List.of();
+        long after = state.latest == null ? System.currentTimeMillis() - Packet.MESSAGE_TTL : state.latest.sourceTime;
+        if (after <= 0) return List.of();
+        List<Unseen> unseen = new ArrayList<>();
+        Notification.MessagingStyle.Message previous = null;
+        for (var message : Notification.MessagingStyle.Message.getMessagesFromBundleArray(history)) {
+            // An equal timestamp can be the photo half of the newest message, which is handled with its caption.
+            if (message.getSenderPerson() != null && message.getTimestamp() > after
+                    && message.getTimestamp() < newest.getTimestamp()) unseen.add(new Unseen(message, previous));
+            previous = message;
+        }
+        unseen.sort(Comparator.comparingLong(entry -> entry.message().getTimestamp()));
+        return unseen.subList(Math.max(0, unseen.size() - MAX_UNSEEN), unseen.size());
+    }
+
+    private void forwardMessage(State state, StatusBarNotification sbn, PhoneState.Source source, boolean fixture,
+            Object session, long admittedAtOverload, Notification.MessagingStyle.Message message,
+            Notification.Action action, String title, String body, Preview.Source attachmentSource, Preview missing) {
+        Notification notification = sbn.getNotification();
+        Bundle extras = notification.extras;
         long sourceTime = sourceTime(message);
         SenderId senderId = senderId(message);
         MessageSlot slot = state.observe(sourceTime, senderId);
@@ -463,10 +501,10 @@ public final class BridgeListener extends NotificationListenerService {
         boolean direct = message != null && extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION) && !group;
         Message summary = new Message(source, fixture, session, sbn.getPostTime(), state.now(),
                 admittedAtOverload, state.messageEpoch, name, body, sourceTime, senderId,
-                ReplyTarget.from(action), conversation, direct);
-        Preview.Source attachmentSource = Preview.source(extras, message, parts.preceding());
+                ReplyTarget.from(action), conversation, direct,
+                avatar(notification, sender, message == null || direct));
         if (attachmentSource == null) {
-            publishMessage(state, slot, revision, summary, Preview.missing(message, parts.hasOtherImage()));
+            publishMessage(state, slot, revision, summary, missing);
             return;
         }
         Runnable decode = () -> {
@@ -570,10 +608,16 @@ public final class BridgeListener extends NotificationListenerService {
         send(new Packet("msg", slot.id, message.source().label, message.name(), body,
                 message.time(), image.bytes, slot.replyToken, state.id)
                 .withConversation(state.displayIdentity(message.senderId()), message.conversation(), message.direct())
-                .withRequestResponse(),
+                .withAvatar(message.avatar()).withRequestResponse(),
                 () -> forwarding(message.source(), message.fixture(), message.connection())
                         && (image.bytes == null || postOverload.get() == message.admittedAtOverload())
                         && state.startMessage(message.epoch(), slot, revision, delivery));
+    }
+
+    /** A large icon belongs to the shown name only outside groups, where it can be the group picture. */
+    private byte[] avatar(Notification notification, Person person, boolean largeIconIsPerson) {
+        byte[] picture = person == null ? null : Preview.avatar(this, person.getIcon());
+        return picture == null && largeIconIsPerson ? Preview.avatar(this, notification.getLargeIcon()) : picture;
     }
 
     private static boolean nonIncoming(String text) {
