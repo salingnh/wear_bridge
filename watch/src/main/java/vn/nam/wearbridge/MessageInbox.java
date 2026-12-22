@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 final class MessageInbox {
@@ -23,14 +24,31 @@ final class MessageInbox {
 
     record Entry(String node, Packet packet, Notification.Action reply) {
         String thread() {
-            return node + ":" + (packet.scope.isEmpty() ? packet.id : packet.scope);
+            return node + ":" + (packet.scope.isEmpty() ? "message:" + packet.id : packet.scope);
         }
     }
 
     static synchronized List<Entry> messages(String app, long now) {
+        return recent(now).stream().filter(entry -> app.equals(entry.packet().app)).collect(Collectors.toList());
+    }
+
+    static synchronized Map<String, Entry> sources(long now) {
+        Map<String, Entry> latest = new LinkedHashMap<>();
+        for (Entry entry : recent(now)) latest.putIfAbsent(entry.packet().app, entry);
+        return latest;
+    }
+
+    private static List<Entry> recent(long now) {
         RECENT.values().removeIf(entry -> entry.packet().expires() <= now);
-        return RECENT.values().stream().filter(entry -> app.equals(entry.packet().app))
-                .sorted(Comparator.comparingLong((Entry entry) -> entry.packet().time).reversed()).collect(Collectors.toList());
+        var entries = new ArrayList<>(RECENT.values());
+        // At equal times the last delivery was also the last reply decision.
+        java.util.Collections.reverse(entries);
+        entries.sort(Comparator.comparingLong((Entry entry) -> entry.packet().time).reversed());
+        return entries;
+    }
+
+    static Intent open(Context context, String app) {
+        return new Intent(context, InboxActivity.class).setData(Uri.fromParts("wearbridge-inbox", app, null));
     }
 
     static synchronized void post(Context context, NotificationManager manager, String node, Packet packet,
@@ -62,8 +80,7 @@ final class MessageInbox {
         Packet visible = latest.packet();
         String app = visible.app.isEmpty() ? "Tin nhắn" : visible.app;
         String text = visible.text.isEmpty() ? "Ảnh xem trước" : visible.text;
-        Intent detail = new Intent(context, InboxActivity.class)
-                .setData(Uri.fromParts("wearbridge-inbox", visible.app, null));
+        Intent detail = open(context, visible.app);
         MessageActivity.putDetails(detail, visible);
         putHistory(detail, source);
         PendingIntent open = PendingIntent.getActivity(context, 0, detail,
@@ -83,7 +100,8 @@ final class MessageInbox {
         } else {
             card.setStyle(new Notification.BigTextStyle().bigText(expanded));
         }
-        if (latest.reply() != null) card.addAction(latest.reply());
+        boolean singleThread = source.stream().allMatch(entry -> entry.thread().equals(latest.thread()));
+        if (singleThread && latest.reply() != null) card.addAction(latest.reply());
         card.addAction(new Notification.Action.Builder(null, "Mở các tin", open).build());
         manager.notify(tag, CARD_ID, card.build());
     }
@@ -105,9 +123,14 @@ final class MessageInbox {
             Packet packet = entry.packet();
             Bundle item = new Bundle();
             item.putString("thread", entry.thread());
+            item.putString("id", packet.id);
             item.putString("sender", packet.sender);
+            item.putString("identity", packet.senderIdentity);
+            item.putString("conversation", packet.conversation);
+            item.putBoolean("direct", packet.direct);
             item.putString("text", packet.text.isEmpty() && packet.jpeg != null ? "Ảnh xem trước" : packet.text);
             item.putLong("expires", packet.expires());
+            item.putBoolean("latest", history.isEmpty());
             history.add(item);
         }
         detail.putParcelableArrayListExtra(HISTORY, history);
@@ -121,8 +144,15 @@ final class MessageInbox {
             history = detail.getParcelableArrayListExtra(HISTORY);
         }
         if (history == null) return List.of();
+        // RC15 only stored an image for the first entry in the app snapshot.
+        if (!history.isEmpty() && !history.get(0).containsKey("latest")) history.get(0).putBoolean("latest", true);
         history.removeIf(item -> item.getLong("expires") <= now);
         return history;
+    }
+
+    static boolean isSnapshotPreview(Intent detail, Bundle item) {
+        return item.getBoolean("latest") && detail.getByteArrayExtra("preview") != null
+                && item.getLong("expires") == detail.getLongExtra("expires", 0);
     }
 
     static String tag(String app) {

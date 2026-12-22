@@ -131,6 +131,10 @@ public final class WatchReceiver extends WearableListenerService {
         return next;
     }
     static Bitmap decodePreview(byte[] data) {
+        return decodePreview(data, 1);
+    }
+
+    static Bitmap decodePreview(byte[] data, int sampleSize) {
         if (data == null) return null;
         BitmapFactory.Options options = new BitmapFactory.Options();
         try {
@@ -139,6 +143,7 @@ public final class WatchReceiver extends WearableListenerService {
             if (options.outWidth <= 0 || options.outHeight <= 0
                     || Math.max(options.outWidth, options.outHeight) > Packet.MAX_PREVIEW_EDGE) return null;
             options.inJustDecodeBounds = false;
+            options.inSampleSize = sampleSize;
             return BitmapFactory.decodeByteArray(data, 0, data.length, options);
         } catch (IllegalArgumentException ignored) {
             return null;

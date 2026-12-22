@@ -4,15 +4,23 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
+import android.os.Bundle;
 import android.service.notification.StatusBarNotification;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Robolectric;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
@@ -178,6 +186,90 @@ public final class WatchMessageIdentityTest {
         assertEquals("Ba", cardHistory.get(1).getString("text"));
         assertEquals(cardHistory.get(0).getString("thread"), cardHistory.get(1).getString("thread"));
         assertTrue(MessageInbox.cardHistory(opened, time + Packet.MESSAGE_TTL + 1).isEmpty());
+    }
+
+    @Test public void groupOnlyHidesAdjacentVerifiedSenderEvenWhenNamesMatch() throws Exception {
+        String firstPerson = UUID.randomUUID().toString();
+        String sameNamePerson = UUID.randomUUID().toString();
+        show(message("first", time, null, "").withConversation(firstPerson, "Nhóm thử", false));
+        show(message("second", time + 1, null, "").withConversation(firstPerson, "Nhóm thử", false));
+        show(message("third", time + 2, null, "").withConversation(sameNamePerson, "Nhóm thử", false));
+        show(message("fourth", time + 3, null, "").withConversation("", "Nhóm thử", false));
+        show(message("fifth", time + 4, null, "").withConversation(firstPerson, "Nhóm thử", false));
+        Intent intent = shadowOf(messageCard(testApp).contentIntent).getSavedIntent();
+        try (var controller = Robolectric.buildActivity(InboxActivity.class, intent).setup()) {
+            List<String> text = labels(controller.get().findViewById(android.R.id.content));
+            assertEquals(List.of("Nhóm thử", testApp, "Fixture", "Text", "Text", "Fixture", "Text",
+                    "Fixture", "Text", "Fixture", "Text"), text);
+        }
+    }
+
+    @Test public void differentThreadsRequireSelectionAndNeverExposeLatestReplyOnAppCard() throws Exception {
+        String firstToken = UUID.randomUUID().toString();
+        String secondToken = UUID.randomUUID().toString();
+        String secondScope = UUID.randomUUID().toString();
+        show(message("first", time, null, firstToken).withConversation("", "Nhóm một", false));
+        show(new Packet("msg", "second", testApp, "Fixture", "Khác", time + 1, null, secondToken, secondScope)
+                .withConversation("", "Nhóm hai", false));
+        Notification card = messageCard(testApp);
+        assertEquals(1, card.actions.length);
+        assertEquals("Mở các tin", card.actions[0].title.toString());
+        assertNotEquals(inbox().get(0).reply().actionIntent, inbox().get(1).reply().actionIntent);
+        Intent intent = shadowOf(card.contentIntent).getSavedIntent();
+        try (var controller = Robolectric.buildActivity(InboxActivity.class, intent).setup()) {
+            View root = controller.get().findViewById(android.R.id.content);
+            assertFalse(labels(root).contains("Trả lời"));
+            findText(root, "Nhóm một\nText").performClick();
+            assertTrue(labels(root).contains("Trả lời"));
+            assertFalse(labels(root).contains("Khác"));
+        }
+    }
+
+    @Test public void rc15SnapshotStillShowsBothRowsAndOpensOnlyItsStoredPhoto() {
+        Intent intent = MessageInbox.open(context, testApp);
+        Packet photo = message("legacy", time, DemoImage.jpeg(), "");
+        MessageActivity.putDetails(intent, photo);
+        var history = new ArrayList<Bundle>();
+        for (String body : List.of("Ảnh cũ", "Chữ cũ")) {
+            Bundle row = new Bundle();
+            row.putString("thread", scope);
+            row.putString("sender", "Minh");
+            row.putString("text", body);
+            row.putLong("expires", photo.expires() - history.size());
+            history.add(row);
+        }
+        intent.putParcelableArrayListExtra("recent_messages", history);
+        try (var controller = Robolectric.buildActivity(InboxActivity.class, intent).setup()) {
+            View root = controller.get().findViewById(android.R.id.content);
+            List<String> text = labels(root);
+            assertTrue(text.indexOf("Chữ cũ") < text.indexOf("Ảnh cũ"));
+            assertEquals(1, text.stream().filter("Mở ảnh"::equals).count());
+            assertFalse(text.contains("Trả lời"));
+            findText(root, "Mở ảnh").performClick();
+            Intent opened = shadowOf(controller.get()).getNextStartedActivity();
+            assertEquals(MessageActivity.class.getName(), opened.getComponent().getClassName());
+            assertArrayEquals(photo.jpeg, opened.getByteArrayExtra("preview"));
+        }
+    }
+
+    private static List<String> labels(View view) {
+        List<String> result = new ArrayList<>();
+        if (view instanceof TextView text) result.add(text.getText().toString());
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) result.addAll(labels(group.getChildAt(i)));
+        }
+        return result;
+    }
+
+    private static TextView findText(View view, String label) {
+        if (view instanceof TextView text && label.contentEquals(text.getText())) return text;
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView match = findText(group.getChildAt(i), label);
+                if (match != null) return match;
+            }
+        }
+        return null;
     }
 
     private java.util.List<MessageInbox.Entry> inbox() {

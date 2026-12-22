@@ -82,7 +82,8 @@ public final class BridgeListener extends NotificationListenerService {
 
     private record Message(PhoneState.Source source, boolean fixture, Object connection, long postTime,
             long time, long admittedAtOverload, long epoch, String name, String body,
-            long sourceTime, SenderId senderId, ReplyTarget reply) {}
+            long sourceTime, SenderId senderId, ReplyTarget reply,
+            String conversation, boolean direct) {}
 
     private record SenderId(String key, String uri) {
         static SenderId from(Person person) {
@@ -204,7 +205,15 @@ public final class BridgeListener extends NotificationListenerService {
         volatile long messageEpoch;
         volatile MessageSlot latest;
         final Map<MessageSlot, Runnable> pendingPreviews = new HashMap<>();
+        final Map<SenderId, String> displayIdentities = new LinkedHashMap<>();
         final List<SenderId> previousSenders = new ArrayList<>();
+
+        String displayIdentity(SenderId sender) {
+            if (!sender.hasIdentity()) return "";
+            String identity = displayIdentities.computeIfAbsent(sender, unused -> UUID.randomUUID().toString());
+            if (displayIdentities.size() > 32) displayIdentities.remove(displayIdentities.keySet().iterator().next());
+            return identity;
+        }
 
         long now() { return lastTime = Math.max(System.currentTimeMillis(), lastTime + 1); }
         synchronized void advanceMessageEpoch() { messageEpoch++; }
@@ -444,9 +453,12 @@ public final class BridgeListener extends NotificationListenerService {
         String name = sender == null ? title : Packet.crop(sender.getName(), 120);
         if (name.isEmpty()) name = title;
         if (name.equalsIgnoreCase(source.label)) name = "";
+        boolean group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION);
+        String conversation = group ? Packet.crop(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE), 120) : "";
+        boolean direct = message != null && extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION) && !group;
         Message summary = new Message(source, fixture, session, sbn.getPostTime(), state.now(),
                 admittedAtOverload, state.messageEpoch, name, body, sourceTime, senderId,
-                ReplyTarget.from(action));
+                ReplyTarget.from(action), conversation, direct);
         Preview.Source attachmentSource = Preview.source(extras, message, parts.preceding());
         if (attachmentSource == null) {
             publishMessage(state, slot, revision, summary, Preview.missing(message, parts.hasOtherImage()));
@@ -551,7 +563,9 @@ public final class BridgeListener extends NotificationListenerService {
         Delivery delivery = new Delivery();
         slot.delivery = delivery;
         send(new Packet("msg", slot.id, message.source().label, message.name(), body,
-                message.time(), image.bytes, slot.replyToken, state.id).withRequestResponse(),
+                message.time(), image.bytes, slot.replyToken, state.id)
+                .withConversation(state.displayIdentity(message.senderId()), message.conversation(), message.direct())
+                .withRequestResponse(),
                 () -> forwarding(message.source(), message.fixture(), message.connection())
                         && (image.bytes == null || postOverload.get() == message.admittedAtOverload())
                         && state.startMessage(message.epoch(), slot, revision, delivery));

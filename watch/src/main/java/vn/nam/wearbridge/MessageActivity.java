@@ -20,7 +20,7 @@ public final class MessageActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout box = Ui.column(this, 25);
+        LinearLayout box = WatchUi.screen(this);
         Intent intent = getIntent();
         long now = System.currentTimeMillis();
         // Already-posted notifications from earlier versions can still contain the encoded packet.
@@ -34,14 +34,15 @@ public final class MessageActivity extends Activity {
         }
         long expires = intent.getLongExtra(EXPIRES, 0);
         if (expires <= now) {
-            Ui.text(this, box, "Tin nhắn đã hết hạn.", 16);
+            WatchUi.caption(this, box, "Tin nhắn đã hết hạn.");
             return;
         }
-        Ui.text(this, box, intent.getStringExtra(SOURCE), 13);
         String sender = intent.getStringExtra(SENDER);
         String text = intent.getStringExtra(TEXT);
-        if (sender != null && !sender.isEmpty()) Ui.text(this, box, sender, 19);
-        if (text != null && !text.isEmpty()) Ui.text(this, box, text, 16);
+        WatchUi.heading(this, box, sender == null || sender.isEmpty() ? "Tin nhắn" : sender);
+        String source = intent.getStringExtra(SOURCE);
+        if (source != null && !source.isEmpty()) WatchUi.caption(this, box, source);
+        if (text != null && !text.isEmpty()) WatchUi.bubble(this, box, text);
 
         byte[] jpeg = intent.getByteArrayExtra(PREVIEW);
         if (jpeg != null) loadPreview(box, jpeg, expires);

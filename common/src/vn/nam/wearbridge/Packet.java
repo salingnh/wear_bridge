@@ -20,6 +20,8 @@ final class Packet {
     final byte[] jpeg;
     final String replyToken, callToken;
     final boolean requestResponse;
+    final String senderIdentity, conversation;
+    final boolean direct;
     Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg) {
         this(kind, id, app, sender, text, time, jpeg, "");
     }
@@ -32,10 +34,11 @@ final class Packet {
     }
     Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg, String replyToken,
             String scope, String callToken) {
-        this(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, false);
+        this(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, false, "", "", false);
     }
     private Packet(String kind, String id, String app, String sender, String text, long time, byte[] jpeg,
-            String replyToken, String scope, String callToken, boolean requestResponse) {
+            String replyToken, String scope, String callToken, boolean requestResponse,
+            String senderIdentity, String conversation, boolean direct) {
         this.kind = kind;
         this.id = crop(id, 100);
         this.app = crop(app, 40);
@@ -47,10 +50,18 @@ final class Packet {
         this.scope = scope;
         this.callToken = callToken;
         this.requestResponse = requestResponse;
+        this.senderIdentity = senderIdentity;
+        this.conversation = crop(conversation, 120);
+        this.direct = direct;
     }
     Packet withRequestResponse() {
         if (replyToken.isEmpty() && callToken.isEmpty()) return this;
-        return new Packet(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, true);
+        return new Packet(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, true,
+                senderIdentity, conversation, direct);
+    }
+    Packet withConversation(String senderIdentity, String conversation, boolean direct) {
+        return new Packet(kind, id, app, sender, text, time, jpeg, replyToken, scope, callToken, requestResponse,
+                senderIdentity, conversation, direct);
     }
     static String crop(CharSequence s, int limit) {
         if (s == null) return "";
@@ -69,6 +80,9 @@ final class Packet {
         if (!replyToken.isEmpty()) o.put("reply", replyToken);
         if (!callToken.isEmpty()) o.put("callToken", callToken);
         if (!scope.isEmpty()) o.put("scope", scope);
+        if (!senderIdentity.isEmpty()) o.put("senderIdentity", senderIdentity);
+        if (!conversation.isEmpty()) o.put("conversation", conversation);
+        if (direct) o.put("direct", true);
         if (requestResponse) o.put("rpc", true);
         byte[] bytes = o.toString().getBytes(StandardCharsets.UTF_8);
         if (bytes.length > LIMIT) throw new JSONException("Too large");
@@ -131,8 +145,13 @@ final class Packet {
         boolean rpc = o.optBoolean("rpc") && ("call".equals(kind) && !callToken.isEmpty()
                 || "msg".equals(kind) && !reply.isEmpty());
         Packet p = new Packet(kind, id, o.optString("app"), o.optString("from"), body, at, jpeg, reply, scope,
-                callToken, rpc);
+                callToken, rpc, senderIdentity(o, scope), scope.isEmpty() ? "" : o.optString("conversation"),
+                !scope.isEmpty() && o.optBoolean("direct"));
         return p.expires() <= now ? null : p;
+    }
+    private static String senderIdentity(JSONObject object, String scope) {
+        String identity = object.optString("senderIdentity");
+        return !scope.isEmpty() && validToken(identity) ? identity : "";
     }
     static boolean isCallAction(String value) {
         return ANSWER.equals(value) || DECLINE.equals(value);

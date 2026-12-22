@@ -2,7 +2,17 @@ package vn.nam.wearbridge;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.Notification;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+import android.service.notification.StatusBarNotification;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Collectors;
 import android.content.pm.PackageManager;
 import android.content.pm.ApplicationInfo;
 import android.os.Build;
@@ -14,12 +24,28 @@ import java.util.UUID;
 import org.json.JSONException;
 
 public final class WatchActivity extends Activity {
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable updateCalls = this::renderCalls;
+    private LinearLayout calls;
     private TextView status;
-    @Override protected void onCreate(Bundle b) {
-        super.onCreate(b);
+    private boolean settings;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
         WatchReceiver.channels(this);
-        LinearLayout box = Ui.column(this, 23);
-        Ui.text(this, box, "Wear Bridge", 19);
+        settings = state != null && state.getBoolean("settings");
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("settings", settings);
+    }
+
+    private void showSettings() {
+        handler.removeCallbacks(updateCalls);
+        settings = true;
+        LinearLayout box = WatchUi.screen(this);
+        WatchUi.heading(this, box, "Cài đặt");
         status = Ui.text(this, box, "", 14);
         Ui.button(this, box, "Cho phép thông báo", () -> {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -36,7 +62,114 @@ public final class WatchActivity extends Activity {
         Ui.text(this, box, "Gửi một tin giả từ Wear Bridge trên điện thoại để thử.", 13);
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             Ui.button(this, box, "Thử ảnh trên đồng hồ", this::showLocalPreview);
+            Ui.button(this, box, "Mẫu giao diện", this::showDemo);
         }
+        Ui.button(this, box, "Về thông báo", this::showNotifications);
+        refresh();
+    }
+
+    private void showNotifications() {
+        settings = false;
+        LinearLayout box = WatchUi.screen(this);
+        WatchUi.heading(this, box, "Thông báo");
+        calls = new LinearLayout(this);
+        calls.setOrientation(LinearLayout.VERTICAL);
+        box.addView(calls, new LinearLayout.LayoutParams(-1, -2));
+        var sources = MessageInbox.sources(System.currentTimeMillis());
+        for (var source : sources.entrySet()) {
+            Packet latest = source.getValue().packet();
+            String body = latest.text.isEmpty() ? "Ảnh xem trước" : latest.text;
+            if (!latest.sender.isEmpty()) body = latest.sender + ": " + body;
+            WatchUi.row(this, box, source.getKey().isEmpty() ? "Tin nhắn" : source.getKey(),
+                    Packet.crop(body, 64), () -> startActivity(MessageInbox.open(this, source.getKey())));
+        }
+        for (StatusBarNotification active : manager().getActiveNotifications()) {
+            String tag = active.getTag();
+            if (active.getId() != 4 || tag == null || !tag.startsWith("inbox:")) continue;
+            String app = tag.substring("inbox:".length());
+            if (sources.containsKey(app)) continue;
+            Notification notification = active.getNotification();
+            WatchUi.row(this, box, app, notification.extras.getCharSequence(Notification.EXTRA_TEXT, "").toString(),
+                    () -> open(notification.contentIntent));
+        }
+        WatchUi.row(this, box, "Cài đặt", "", this::showSettings);
+        renderCalls();
+    }
+
+    private NotificationManager manager() {
+        return getSystemService(NotificationManager.class);
+    }
+
+    private void renderCalls() {
+        if (settings) return;
+        handler.removeCallbacks(updateCalls);
+        long now = System.currentTimeMillis();
+        var active = Arrays.stream(manager().getActiveNotifications())
+                .filter(entry -> CallActivity.isRinging(entry, now))
+                .sorted(Comparator.comparingLong((StatusBarNotification entry) -> entry.getNotification().when).reversed())
+                .collect(Collectors.toList());
+        List<String> keys = active.stream()
+                .map(entry -> entry.getTag() + ":" + entry.getNotification().when).collect(Collectors.toList());
+        if (!keys.equals(calls.getTag())) {
+            calls.removeAllViews();
+            for (StatusBarNotification entry : active) {
+                Notification call = entry.getNotification();
+                String name = call.extras.getCharSequence(Notification.EXTRA_TITLE, "Cuộc gọi đến").toString();
+                String app = call.extras.getCharSequence(Notification.EXTRA_SUB_TEXT, "").toString();
+                String title = name.equals("Cuộc gọi đến") ? name : name + " đang gọi";
+                WatchUi.row(this, calls, title, app,
+                        () -> open(call.contentIntent));
+            }
+            calls.setTag(keys);
+        }
+        handler.postDelayed(updateCalls, 1_000);
+    }
+
+    private void open(PendingIntent intent) {
+        try {
+            intent.send();
+        } catch (PendingIntent.CanceledException ignored) {
+            showNotifications();
+        }
+    }
+
+    private void showDemo() {
+        long now = System.currentTimeMillis() - 10;
+        String chat = "01000000-0000-4000-8000-000000000001";
+        String photos = "01000000-0000-4000-8000-000000000002";
+        String person = "01000000-0000-4000-8000-000000000003";
+        byte[] image = DemoImage.jpeg();
+        try {
+            for (Packet sample : new Packet[]{
+                    demoMessage("text1", "Messenger mẫu", "Minh", "Mình tới rồi", now + 2, null, chat, person, ""),
+                    demoMessage("text2", "Messenger mẫu", "Minh", "Anh xuống nhé", now + 3, null, chat, person,
+                            UUID.randomUUID().toString()),
+                    demoMessage("photo1", "WhatsApp mẫu", "Lan", "Ảnh thử số 1", now, image, photos, person, ""),
+                    demoMessage("photo2", "WhatsApp mẫu", "Lan", "Ảnh thử số 2", now + 1, image, photos, person, ""),
+                    new Packet("call", "demo-call", "Messenger mẫu", "Minh", "", now, null,
+                            "", "", UUID.randomUUID().toString())}) {
+                WatchReceiver.show(this, "local_ui_demo", sample.encode());
+            }
+            showNotifications();
+        } catch (JSONException e) {
+            status.setText("Không thể tạo mẫu giao diện.");
+        }
+    }
+
+    private static Packet demoMessage(String id, String app, String sender, String text, long time, byte[] image,
+            String thread, String person, String reply) {
+        return new Packet("msg", id, app, sender, text, time, image, reply, thread)
+                .withConversation(person, "", true);
+    }
+
+    @Override public void onBackPressed() {
+        if (settings) showNotifications();
+        else super.onBackPressed();
+    }
+
+    @Override protected void onPause() {
+        handler.removeCallbacks(updateCalls);
+        super.onPause();
     }
     private void showLocalPreview() {
         Packet sample = new Packet("msg", UUID.randomUUID().toString(), "Kiểm thử đồng hồ",
@@ -48,7 +181,11 @@ public final class WatchActivity extends Activity {
             status.setText("Không thể đóng gói ảnh thử.");
         }
     }
-    @Override protected void onResume() { super.onResume(); refresh(); }
+    @Override protected void onResume() {
+        super.onResume();
+        if (settings) showSettings();
+        else showNotifications();
+    }
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
         super.onRequestPermissionsResult(r,p,g);
         refresh();

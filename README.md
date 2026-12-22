@@ -29,6 +29,8 @@ APK điện thoại nằm tại `phone/build/outputs/apk/debug/phone-debug.apk`.
 
 Các bước ghép thiết bị, cấp quyền, thử dữ liệu giả, thử từng nguồn và ghi kết quả nằm trong [KIEM-THU.md](KIEM-THU.md).
 
+Bản xem trước #510 có [hướng dẫn thử giao diện Watch8 kèm ảnh mẫu](docs/watch-ui-preview/README.md).
+
 Viber (`com.viber.voip`) và KakaoTalk (`com.kakao.talk`) có công tắc riêng, mặc định tắt. Sau khi cấp **Truy cập thông báo**, bật nguồn cần thử. Dùng **Chỉ chẩn đoán** để xem cờ nhận diện trên điện thoại, rồi tắt chế độ này để chuyển tin sang đồng hồ. Với hai nguồn này, cảnh báo cuộc gọi yêu cầu Android 14+ và thông báo khai báo kiểu cuộc gọi đến rõ ràng qua `CallStyle`. Mức hỗ trợ của từng phiên bản ứng dụng cần được kiểm trên S24 Ultra và Watch8.
 
 WhatsApp (`com.whatsapp`), WhatsApp Business (`com.whatsapp.w4b`) và Telegram (`org.telegram.messenger`) cũng mặc định tắt và dùng cùng điều kiện `CallStyle` cho cuộc gọi đến. Bản Telegram tải trực tiếp từ telegram.org (`org.telegram.messenger.web`) dùng chung công tắc **Telegram** với bản Google Play. [WhatsApp trên Google Play](https://play.google.com/store/apps/details?id=com.whatsapp) · [WhatsApp Business trên Google Play](https://play.google.com/store/apps/details?id=com.whatsapp.w4b) · [Telegram trên Google Play](https://play.google.com/store/apps/details?id=org.telegram.messenger) · [Telegram tải trực tiếp](https://telegram.org/android)
