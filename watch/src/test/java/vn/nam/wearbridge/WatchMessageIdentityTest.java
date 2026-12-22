@@ -145,6 +145,36 @@ public final class WatchMessageIdentityTest {
         assertNull(WatchReplyReceiver.actionResponse(request, wrong.encode(), time));
     }
 
+    @Test public void messageGroupsKeepSourceAndAlertPrioritySeparateFromCalls() throws Exception {
+        show(new Packet("msg", "zalo-one", "Zalo", "Minh", "Một", time, null));
+        WatchReceiver.setPriorityMessages(context, true);
+        show(new Packet("msg", "zalo-two", "Zalo", "An", "Hai", time + 1, null));
+        show(new Packet("msg", "messenger", "Messenger", "Lan", "Ba", time + 2, null));
+        show(new Packet("call", "call", "Zalo", "An", "", time, null));
+        String zalo = card("zalo-one").getGroup();
+        assertEquals(zalo, card("zalo-two").getGroup());
+        assertNotEquals(zalo, card("messenger").getGroup());
+        assertNull(card("call").getGroup());
+        assertNotEquals(WatchReceiver.MSG_HIGH, card("zalo-one").getChannelId());
+        assertEquals(WatchReceiver.MSG_HIGH, card("zalo-two").getChannelId());
+        Notification summary = summary(zalo);
+        assertTrue((summary.flags & Notification.FLAG_GROUP_SUMMARY) != 0);
+        assertEquals(Notification.GROUP_ALERT_CHILDREN, summary.getGroupAlertBehavior());
+        manager.cancel(node + ":zalo-one", 1);
+        MessageGroups.removeIfEmpty(context, zalo);
+        assertNotNull(summary(zalo));
+        manager.cancel(node + ":zalo-two", 1);
+        MessageGroups.removeIfEmpty(context, zalo);
+        assertNull(summary(zalo));
+        assertNotNull(summary(card("messenger").getGroup()));
+    }
+
+    private Notification summary(String group) {
+        return Arrays.stream(manager.getActiveNotifications())
+                .filter(entry -> entry.getId() == 3 && group.equals(entry.getTag()))
+                .map(StatusBarNotification::getNotification).findFirst().orElse(null);
+    }
+
     private Packet message(String id, long at, byte[] jpeg, String replyToken) {
         return new Packet("msg", id, "Test", "Fixture", "Text", at, jpeg, replyToken, scope);
     }

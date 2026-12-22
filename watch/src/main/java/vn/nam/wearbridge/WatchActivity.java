@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Switch;
 import java.util.UUID;
 import org.json.JSONException;
 
@@ -25,6 +26,12 @@ public final class WatchActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
             else refresh();
         });
+        Switch priority = new Switch(this);
+        priority.setText("Ưu tiên tin nhắn");
+        priority.setMinHeight(Ui.px(this, 48));
+        priority.setChecked(WatchReceiver.priorityMessages(this));
+        priority.setOnCheckedChangeListener((button, checked) -> WatchReceiver.setPriorityMessages(this, checked));
+        box.addView(priority);
         Ui.button(this, box, "Làm mới", this::refresh);
         Ui.text(this, box, "Gửi một tin giả từ Wear Bridge trên điện thoại để thử.", 13);
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {

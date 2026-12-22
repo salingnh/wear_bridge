@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 public final class WatchReceiver extends WearableListenerService {
+    static final String MSG_HIGH = "relay_messages_high_v1";
     private static final String MSG = "relay_messages_v1", CALL = "relay_calls_v1";
     static final String REPLY_STATUS = "relay_reply_status";
     static volatile String last = "Chưa nhận sự kiện.";
@@ -34,7 +35,11 @@ public final class WatchReceiver extends WearableListenerService {
         messages.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         NotificationChannel replies = new NotificationChannel(REPLY_STATUS, "Trạng thái trả lời",
                 NotificationManager.IMPORTANCE_LOW);
-        nm.createNotificationChannels(List.of(calls, messages, replies));
+        NotificationChannel priority = new NotificationChannel(MSG_HIGH, "Tin nhắn ưu tiên",
+                NotificationManager.IMPORTANCE_HIGH);
+        priority.enableVibration(true);
+        priority.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        nm.createNotificationChannels(List.of(calls, messages, replies, priority));
     }
     @Override public void onMessageReceived(MessageEvent message) {
         if (!Packet.PATH.equals(message.getPath())) return;
@@ -66,11 +71,23 @@ public final class WatchReceiver extends WearableListenerService {
                     p.text.isEmpty() ? "Ảnh xem trước · " + p.app : p.text;
             Intent detail = new Intent(context, call ? CallActivity.class : MessageActivity.class)
                     .setData(Uri.fromParts("wearbridge", id, null));
+            String group = call ? null : MessageGroups.key(p.app);
             if (call) detail.putExtra("call_time", p.time);
-            else MessageActivity.putDetails(detail, p);
+            else {
+                MessageActivity.putDetails(detail, p);
+                detail.putExtra(MessageGroups.GROUP, group);
+            }
             PendingIntent open = PendingIntent.getActivity(context, 0, detail,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            String channel = call ? CALL : MSG;
+            String channel = call ? CALL : priorityMessages(context) ? MSG_HIGH : MSG;
+            if (!call) {
+                for (var entry : nm.getActiveNotifications()) {
+                    if (entry.getId() == 1 && id.equals(entry.getTag())) {
+                        channel = entry.getNotification().getChannelId();
+                        break;
+                    }
+                }
+            }
             Notification hidden = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)
                 .setContentTitle("Wear Bridge").setContentText(call ? "Có cuộc gọi đến" : "Có tin nhắn mới").build();
             long remaining = p.expires() - System.currentTimeMillis();
@@ -81,6 +98,8 @@ public final class WatchReceiver extends WearableListenerService {
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
                 .setCategory(call ? Notification.CATEGORY_CALL : Notification.CATEGORY_MESSAGE)
                 .setLocalOnly(true).setOnlyAlertOnce(true).setTimeoutAfter(remaining);
+            if (!call) n.setGroup(group).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+                    .setColor(0xff92e8cb).setDeleteIntent(MessageGroups.onDismiss(context, group));
             if (call && !p.callToken.isEmpty()) {
                 PendingIntent answer = WatchReplyReceiver.callAction(context, source, p, Packet.ANSWER);
                 PendingIntent decline = WatchReplyReceiver.callAction(context, source, p, Packet.DECLINE);
@@ -102,12 +121,23 @@ public final class WatchReceiver extends WearableListenerService {
             Notification card = n.build();
             try {
                 nm.notify(id, 1, card);
+                if (!call) MessageGroups.postSummary(context, nm, channel, group, p.app, p.time);
             } catch (IllegalArgumentException | SecurityException ignored) {
                 last = "Đã nhận sự kiện, Wear OS từ chối đăng thông báo.";
                 return;
             }
             last = call ? "Đã nhận cuộc gọi." : image != null ? "Đã nhận tin kèm ảnh." : "Đã nhận tin chữ.";
         } catch (Exception ignored) { last = "Bỏ qua sự kiện không hợp lệ."; }
+    }
+
+    static boolean priorityMessages(Context context) {
+        return context.getSharedPreferences("watch_notifications", Context.MODE_PRIVATE)
+                .getBoolean("priority_messages", false);
+    }
+
+    static void setPriorityMessages(Context context, boolean enabled) {
+        context.getSharedPreferences("watch_notifications", Context.MODE_PRIVATE).edit()
+                .putBoolean("priority_messages", enabled).apply();
     }
 
     private static Notification.Action replyAction(Context context, String source, Packet packet) {

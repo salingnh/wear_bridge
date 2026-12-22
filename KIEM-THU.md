@@ -132,3 +132,11 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 ./gradlew :phone:assembleDebug :watch:assembleDebug :phone:testDebugUnitTest :phone:lintDebug :watch:lintDebug
 ```
+
+### Nhóm thông báo và ưu tiên trên Watch8
+
+1. Gửi hai tin thử qua Zalo và một tin Messenger. Mở danh sách thông báo Watch8, kiểm nhóm theo ứng dụng và mở từng tin để kiểm chữ, ảnh nếu có, và nút trả lời.
+2. Mở Wear Bridge trên Watch8, bật **Ưu tiên tin nhắn** rồi gửi một tin mới. Kiểm cảnh báo nổi nếu đồng hồ cho phép. Có thể tắt công tắc để tin mới về mức thông thường.
+3. Bỏ từng thẻ của một app. Nhóm của app đó tự mất khi thẻ cuối được bỏ. Kiểm cuộc gọi vẫn có thẻ riêng và tự gỡ khi bên gọi cúp máy.
+
+Kênh tin nhắn ưu tiên yêu cầu mức cao, còn Wear OS quyết định thứ tự và có thể áp dụng cài đặt thông báo hoặc Không làm phiền của người dùng. Hệ thống cũng quyết định cách hiển thị thu gọn từng nhóm.
