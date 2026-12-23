@@ -6,9 +6,11 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.service.notification.StatusBarNotification;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,7 +51,7 @@ final class MessageInbox {
         RECENT.values().removeIf(entry -> entry.packet().expires() <= now);
         var entries = new ArrayList<>(RECENT.values());
         // At equal times the last delivery was also the last reply decision.
-        java.util.Collections.reverse(entries);
+        Collections.reverse(entries);
         entries.sort(Comparator.comparingLong((Entry entry) -> entry.packet().time).reversed());
         return entries;
     }
@@ -138,7 +140,7 @@ final class MessageInbox {
                 .setContentTitle("Wear Bridge").setContentText("Có tin nhắn mới").build();
         // No content intent: Wear OS would add a button that leaves the card for this app.
         Notification.Builder card = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)
-                .setColor(0xff92e8cb).setWhen(visible.time).setShowWhen(true).setPublicVersion(hidden)
+                .setColor(WatchUi.CARD).setWhen(visible.time).setShowWhen(true).setPublicVersion(hidden)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_MESSAGE)
                 .setLocalOnly(true).setOnlyAlertOnce(quiet)
                 .setTimeoutAfter(visible.expires() - now)
@@ -185,7 +187,7 @@ final class MessageInbox {
 
     static List<Bundle> cardHistory(Intent detail, long now) {
         ArrayList<Bundle> history;
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
+        if (Build.VERSION.SDK_INT >= 33) {
             history = detail.getParcelableArrayListExtra(HISTORY, Bundle.class);
         } else {
             history = detail.getParcelableArrayListExtra(HISTORY);
@@ -198,8 +200,8 @@ final class MessageInbox {
     }
 
     static boolean isSnapshotPreview(Intent detail, Bundle item) {
-        return item.getBoolean("latest") && detail.getByteArrayExtra("preview") != null
-                && item.getLong("expires") == detail.getLongExtra("expires", 0);
+        return item.getBoolean("latest") && detail.getByteArrayExtra(MessageActivity.PREVIEW) != null
+                && item.getLong("expires") == detail.getLongExtra(MessageActivity.EXPIRES, 0);
     }
 
     static String tag(String thread) {

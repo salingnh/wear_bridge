@@ -36,7 +36,7 @@ final class CallLog {
                 : missed ? "missed_call"
                 : summary ? "summary_without_type"
                 : source.requiresExplicitIncomingCall() ? "needs_call_type"
-                : BridgeListener.nonIncoming(text) ? "text_ended_or_outgoing"
+                : CallReading.nonIncoming(text) ? "text_ended_or_outgoing"
                 : !call ? "no_call_category"
                 : "no_incoming_text";
         Person person = extras.get(Notification.EXTRA_CALL_PERSON) instanceof Person caller ? caller : null;
@@ -54,7 +54,7 @@ final class CallLog {
                 + " actions=" + (actions == 0 ? "none" : actions == 1 ? "one" : actions == 2 ? "two" : "more")
                 + " fullScreen=" + fullScreen
                 + " service=" + service
-                + " titleIsApp=" + BridgeListener.isAppName(title)
+                + " titleIsApp=" + CallReading.isAppName(title)
                 + " incoming=" + incoming
                 + " named=" + named
                 + " reason=" + reason);

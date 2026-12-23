@@ -8,12 +8,13 @@ import android.app.RemoteInput;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
-import android.widget.Button;
 import android.os.Bundle;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,8 +61,8 @@ public final class InboxActivity extends Activity {
                             item.getString("conversation", ""), item.getBoolean("direct"),
                             item.getString("text", ""), item.getString("sent", ""), photo, null));
         }
-        threads.values().forEach(rows -> rows.sort(java.util.Comparator.comparingLong(Row::expires).reversed()));
-        if (threads.isEmpty() && getIntent().hasExtra("expires")) {
+        threads.values().forEach(rows -> rows.sort(Comparator.comparingLong(Row::expires).reversed()));
+        if (threads.isEmpty() && getIntent().hasExtra(MessageActivity.EXPIRES)) {
             startActivity(new Intent(getIntent()).setClass(this, MessageActivity.class));
             finish();
             return;
@@ -118,7 +119,7 @@ public final class InboxActivity extends Activity {
             if (!row.text.isEmpty()) WatchUi.bubble(this, box, row.text);
             if (row.photo != null) {
                 Button open = WatchUi.row(this, box, "Mở ảnh", "", () -> startActivity(row.photo));
-                thumbnails.add(new Thumbnail(open, row.photo.getByteArrayExtra("preview")));
+                thumbnails.add(new Thumbnail(open, row.photo.getByteArrayExtra(MessageActivity.PREVIEW)));
             }
             previous = row;
             if (!row.sent.isEmpty()) {

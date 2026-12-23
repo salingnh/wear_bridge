@@ -11,6 +11,7 @@ import android.service.notification.StatusBarNotification;
 import android.widget.LinearLayout;
 
 public final class CallActivity extends Activity {
+    static final String CALL_TIME = "call_time";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable checkCall = this::checkCall;
     private LinearLayout box;
@@ -20,7 +21,7 @@ public final class CallActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         tag = getIntent().getData() == null ? null : getIntent().getData().getSchemeSpecificPart();
-        callTime = getIntent().getLongExtra("call_time", 0);
+        callTime = getIntent().getLongExtra(CALL_TIME, 0);
         render(findCall());
     }
 

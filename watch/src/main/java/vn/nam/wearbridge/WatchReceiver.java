@@ -9,13 +9,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 public final class WatchReceiver extends WearableListenerService {
-    static final String MSG_HIGH = "relay_messages_high_v1";
-    static final String MSG = "relay_messages_v1", CALL = "relay_calls_v2";
+    static final String MSG = "relay_messages_v1", MSG_HIGH = "relay_messages_high_v1", CALL = "relay_calls_v2";
     private static final String CALL_V1 = "relay_calls_v1";
     private static final long[] RING = {0, 700, 400, 700, 400, 700};
     static final String REPLY_STATUS = "relay_reply_status";
     static volatile String last = "Chưa nhận sự kiện.";
-    // Keep only transient event IDs/timestamps in memory; no bodies or images in this map.
+    /** Time of the newest packet per card, so a late one cannot replace it. */
     private static final LinkedHashMap<String, Long> WATERMARK = new LinkedHashMap<String, Long>(40, .75f, true) {
         @Override protected boolean removeEldestEntry(java.util.Map.Entry<String,Long> e) { return size() > 160; }
     };

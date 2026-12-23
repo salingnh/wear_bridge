@@ -67,7 +67,7 @@ public final class BridgeListenerImageQueueTest {
         StatusBarNotification blocked = image(2, "blocked image", BLOCKED_IMAGE_WIDTH);
         listener.onNotificationPosted(blocked);
         assertTrue("image task did not reach the decoder", readingImage.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
-        for (int i = 0; i < BridgeListener.PENDING_IMAGES; i++) {
+        for (int i = 0; i < ImageQueue.CAPACITY; i++) {
             listener.onNotificationPosted(image(3 + i, "queued image " + i, 2));
         }
         listener.onNotificationPosted(image(10, "overflow", 2));
@@ -92,7 +92,7 @@ public final class BridgeListenerImageQueueTest {
         listener.onNotificationPosted(text(11, "control barrier"));
         assertEquals("control barrier", next("msg").text);
         releaseImage.countDown();
-        for (int i = 0; i < BridgeListener.PENDING_IMAGES; i++) {
+        for (int i = 0; i < ImageQueue.CAPACITY; i++) {
             Packet queued = next("msg");
             assertEquals("queued image " + i, queued.text);
             assertArrayEquals(TEST_IMAGE, queued.jpeg);

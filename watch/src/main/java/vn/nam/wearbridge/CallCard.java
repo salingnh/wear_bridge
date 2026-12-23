@@ -16,7 +16,7 @@ final class CallCard {
     static void post(Context context, NotificationManager manager, String tag, String node, Packet call, long remaining) {
         String name = call.sender.isEmpty() ? "Cuộc gọi đến" : call.sender;
         Intent screen = new Intent(context, CallActivity.class).setData(Uri.fromParts("wearbridge", tag, null))
-                .putExtra("call_time", call.time);
+                .putExtra(CallActivity.CALL_TIME, call.time);
         PendingIntent open = PendingIntent.getActivity(context, 0, screen,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification hidden = new Notification.Builder(context, WatchReceiver.CALL).setSmallIcon(R.drawable.ic_bridge)
@@ -25,7 +25,7 @@ final class CallCard {
         // without one, so this stays an ordinary card.
         Notification.Builder card = new Notification.Builder(context, WatchReceiver.CALL)
                 .setSmallIcon(R.drawable.ic_bridge).setContentTitle(name).setContentText(call.app)
-                .setWhen(call.time).setShowWhen(false).setContentIntent(open).setColor(0xff92e8cb)
+                .setWhen(call.time).setShowWhen(false).setContentIntent(open).setColor(WatchUi.CARD)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden)
                 .setCategory(Notification.CATEGORY_CALL).setLocalOnly(true)
                 .setOnlyAlertOnce(true).setTimeoutAfter(remaining);

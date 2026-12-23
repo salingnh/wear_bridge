@@ -90,11 +90,11 @@ final class CallBanner {
         banner.setGravity(Gravity.CENTER);
         banner.setPadding(Math.round(14 * density), Math.round(6 * density), Math.round(14 * density), Math.round(6 * density));
         GradientDrawable background = new GradientDrawable();
-        background.setColor(0xff173831);
+        background.setColor(WatchUi.SURFACE);
         background.setCornerRadius(18 * density);
         banner.setBackground(background);
-        banner.addView(line(context, caller, 18, 0xfffff4e3, Typeface.BOLD, 2));
-        banner.addView(line(context, source, 13, 0xffc4d6ce, Typeface.NORMAL, 1));
+        banner.addView(line(context, caller, 18, WatchUi.TEXT, Typeface.BOLD, 2));
+        banner.addView(line(context, source, 13, WatchUi.MUTED, Typeface.NORMAL, 1));
         int screen = context.getResources().getDisplayMetrics().widthPixels;
         // Not touchable, so a tap always reaches the call screen below.
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(Math.round(screen * .68f),

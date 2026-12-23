@@ -80,18 +80,18 @@ public final class BridgeListenerCallActionsTest {
     public void answerActivityRequestsOnlyVisibleLaunchOnAndroid16() {
         PendingIntent activity = PendingIntent.getActivity(context, 30, new Intent(ACTION),
                 PendingIntent.FLAG_IMMUTABLE);
-        ActivityOptions options = BridgeListener.callActivityOptions(true, activity);
+        ActivityOptions options = CallActions.activityOptions(true, activity);
         assertNotNull(options);
         assertEquals(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE,
                 options.getPendingIntentBackgroundActivityStartMode());
-        assertNull(BridgeListener.callActivityOptions(false, activity));
-        assertNull(BridgeListener.callActivityOptions(true, action(MESSENGER, 31, Packet.ANSWER)));
+        assertNull(CallActions.activityOptions(false, activity));
+        assertNull(CallActions.activityOptions(true, action(MESSENGER, 31, Packet.ANSWER)));
     }
 
     @Test public void oldAndroidKeepsExistingCallLaunchBehavior() {
         PendingIntent activity = PendingIntent.getActivity(context, 32, new Intent(ACTION),
                 PendingIntent.FLAG_IMMUTABLE);
-        assertNull(BridgeListener.callActivityOptions(true, activity));
+        assertNull(CallActions.activityOptions(true, activity));
     }
 
     @Test public void requestEndpointDeclinesWhenWatchClockIsAhead() throws Exception {

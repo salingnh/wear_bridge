@@ -6,11 +6,10 @@ import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import org.json.JSONException;
 
 public final class MessageActivity extends Activity {
-    private static final String EXPIRES = "expires", SOURCE = "source", SENDER = "sender";
-    private static final String TEXT = "text", PREVIEW = "preview";
+    static final String EXPIRES = "expires", PREVIEW = "preview";
+    private static final String SOURCE = "source", SENDER = "sender", TEXT = "text";
     private Thread previewWorker;
 
     static void putDetails(Intent intent, Packet packet) {
@@ -23,15 +22,6 @@ public final class MessageActivity extends Activity {
         LinearLayout box = WatchUi.screen(this);
         Intent intent = getIntent();
         long now = System.currentTimeMillis();
-        // Already-posted notifications from earlier versions can still contain the encoded packet.
-        if (!intent.hasExtra(EXPIRES)) {
-            try {
-                Packet packet = Packet.decode(intent.getByteArrayExtra("packet"), now);
-                if (packet != null && "msg".equals(packet.kind)) putDetails(intent, packet);
-            } catch (JSONException ignored) {
-                // The normal expired-preview message covers malformed older packets.
-            }
-        }
         long expires = intent.getLongExtra(EXPIRES, 0);
         if (expires <= now) {
             WatchUi.caption(this, box, "Tin nhắn đã hết hạn.");
