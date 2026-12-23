@@ -20,7 +20,7 @@ import java.util.Map;
 
 public final class InboxActivity extends Activity {
     private record Row(String id, long expires, String sender, String identity, String conversation, boolean direct,
-            String text, Intent photo, Notification.Action reply) {
+            String text, String sent, Intent photo, Notification.Action reply) {
         boolean sameSender(Row other) {
             return other != null && !identity.isEmpty() && identity.equals(other.identity)
                     && sender.equals(other.sender) && direct == other.direct && conversation.equals(other.conversation);
@@ -46,7 +46,7 @@ public final class InboxActivity extends Activity {
             if (photo != null) MessageActivity.putDetails(photo, packet);
             threads.computeIfAbsent(entry.thread(), key -> new ArrayList<>())
                     .add(new Row(packet.id, packet.expires(), packet.sender, packet.senderIdentity, packet.conversation, packet.direct,
-                            packet.text, photo, entry.reply()));
+                            packet.text, entry.sent(), photo, entry.reply()));
         }
         for (Bundle item : history) {
             String thread = item.getString("thread", "");
@@ -58,7 +58,7 @@ public final class InboxActivity extends Activity {
                     ? new Intent(getIntent()).setClass(this, MessageActivity.class) : null;
             rows.add(new Row(id, expires, item.getString("sender", ""), item.getString("identity", ""),
                             item.getString("conversation", ""), item.getBoolean("direct"),
-                            item.getString("text", ""), photo, null));
+                            item.getString("text", ""), item.getString("sent", ""), photo, null));
         }
         threads.values().forEach(rows -> rows.sort(java.util.Comparator.comparingLong(Row::expires).reversed()));
         if (threads.isEmpty() && getIntent().hasExtra("expires")) {
@@ -121,6 +121,11 @@ public final class InboxActivity extends Activity {
                 thumbnails.add(new Thumbnail(open, row.photo.getByteArrayExtra("preview")));
             }
             previous = row;
+            if (!row.sent.isEmpty()) {
+                WatchUi.label(this, box, "Bạn", 13, true);
+                WatchUi.bubble(this, box, row.sent);
+                previous = null;
+            }
         }
         loadThumbnails(thumbnails);
         if (latest.reply != null) {

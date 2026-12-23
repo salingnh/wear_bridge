@@ -6,13 +6,21 @@ Mọi tên và nội dung trong ảnh là dữ liệu giả. Tạo lại bằng 
 adb -s <serial-đồng-hồ> shell am broadcast -n vn.nam.wearbridge/.CardFixture --es scene direct
 ```
 
-Các mẫu: `direct`, `group`, `multi`, `photo`, `photos`, `call`, `clear`. Trên đồng hồ thật, chỉ chụp sau khi chạm vào bong bóng của Wear Bridge. Không lướt ngăn thông báo để chụp vì có thể dính tin riêng.
+Các mẫu: `direct`, `again`, `accepted`, `group`, `multi`, `two`, `chats`, `photo`, `photos`, `call`, `clear`. `again` là tin mới sau khi thông báo gốc bị gỡ rồi đăng lại. `accepted` giả lập xác nhận của điện thoại cho câu trả lời mới nhất. Trên đồng hồ thật, chỉ chụp sau khi chạm vào bong bóng của Wear Bridge. Không lướt ngăn thông báo để chụp vì có thể dính tin riêng.
 
 | Ảnh | Nguồn |
 | --- | --- |
 | [Trước](truoc-emulator.png) | Máy ảo Wear OS 6, 480 × 480 |
 | [Sau](sau-emulator.png) | Máy ảo Wear OS 6, 480 × 480 |
 | [Sau, trên Watch8](sau-watch8.png) | Watch8 thật, Android 17 |
+
+## Mỗi cuộc trò chuyện một thẻ
+
+[Ảnh thẻ từ bản rc.25](cuoc-tro-chuyen-emulator.png), máy ảo Wear OS 6.
+
+- Mỗi cuộc trò chuyện có thẻ và ô trả lời riêng. Trước đây mỗi ứng dụng một thẻ, nên có cuộc trò chuyện thứ hai là mất ô trả lời.
+- Thẻ không có content intent. Wear OS thêm nút mở ứng dụng khi có nó. Chạm vào thẻ thì thẻ mở rộng tại chỗ.
+- Wear OS 6 tự nhóm từ hai thẻ, nhưng ngăn thông báo vẫn hiện từng thẻ. Đo với hai và năm thẻ: chạm một lần để mở thẻ, lần thứ hai để chọn biểu tượng cảm xúc, giọng nói hoặc bàn phím. Chưa đo trên Watch8.
 
 ## Tên người gọi khi đang reo
 

@@ -133,10 +133,10 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 ./gradlew :phone:assembleDebug :watch:assembleDebug :phone:testDebugUnitTest :phone:lintDebug :watch:lintDebug
 ```
 
-### Thẻ ứng dụng và cuộc trò chuyện trên Watch8
+### Thẻ cuộc trò chuyện trên Watch8
 
-1. Gửi hai tin Messenger cùng cuộc trò chuyện và hai tin WhatsApp cùng cuộc trò chuyện. Kiểm Wear Bridge có đúng hai thẻ, một cho mỗi app.
-2. Mở rộng thẻ để xem các tin gần đây. Tên người gửi chỉ hiện một lần cho các tin liền nhau, nhóm hiện tên nhóm. Chọn **Mở ứng dụng** rồi kiểm tin trước hiện cùng cuộc trò chuyện với tin mới. Gửi thêm tin từ một cuộc trò chuyện khác, kiểm hai luồng tách nhau trong cùng thẻ app. Kiểm mở ảnh và trả lời từ luồng mới nhất.
+1. Gửi ba tin trong một cuộc trò chuyện Messenger. Kiểm chỉ có một thẻ, đủ ba tin và có ô trả lời ngay trong thẻ. Tên người gửi chỉ hiện một lần cho các tin liền nhau, nhóm hiện tên nhóm.
+2. Gửi thêm một tin từ cuộc trò chuyện khác của cùng app. Kiểm có hai thẻ, mỗi thẻ có ô trả lời riêng. Trả lời từng thẻ rồi kiểm tin đến đúng cuộc trò chuyện. Mở cuộc trò chuyện trên điện thoại để thông báo gốc mất, gửi thêm một tin, kiểm tin mới vào lại đúng thẻ cũ và vẫn trả lời được. Thẻ không còn nút mở Wear Bridge. Mở Wear Bridge từ danh sách ứng dụng, kiểm vẫn xem và trả lời được.
 3. Bật **Ưu tiên tin nhắn** trong Wear Bridge rồi thử tin mới sau khi bỏ thẻ cũ. Kiểm trạng thái Không làm phiền và số thẻ gốc chuyển tiếp trong Galaxy Wearable nếu thấy bản sao ngoài Wear Bridge.
 4. Gọi Messenger rồi cúp từ đầu gọi, kiểm thẻ cuộc gọi đứng riêng và tự gỡ.
 5. Để Messenger reo quá 30 giây rồi cúp. Kiểm thẻ và nút còn đến lúc cúp, rồi tự gỡ. Nếu mất tín hiệu kết thúc, thẻ tự gỡ chậm nhất 90 giây sau khi bắt đầu reo.
@@ -145,6 +145,10 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 
 Kết quả ngày 23/12/2026: trên Watch8, dải tên nằm trên màn hình gọi của Samsung trong một cuộc gọi Messenger thật và mất khoảng 1 giây sau khi cúp. Mở khóa giữa cuộc gọi, khóa lại, reo quá 30 giây và mất tín hiệu kết thúc đã đạt trên máy ảo Wear OS 6 với cuộc gọi thử, chưa đo lại trên Watch8.
 
-Danh sách trên Watch8 chỉ giữ tối đa 40 tin gần đây, trong bộ nhớ và trong hạn hiển thị hiện có. Thẻ mang theo bản tóm tắt tối đa 8 tin còn hạn để mở lại sau khi Wear OS dừng tiến trình. Tin thiếu mã cuộc trò chuyện được giữ riêng.
+Danh sách trên Watch8 chỉ giữ tối đa 40 tin gần đây, trong bộ nhớ và trong hạn hiển thị hiện có. Thẻ mang theo bản tóm tắt tối đa 8 tin còn hạn để mở lại từ Wear Bridge sau khi Wear OS dừng tiến trình. Tin thiếu mã cuộc trò chuyện được giữ riêng.
+
+Sau khi trả lời, câu trả lời hiện trong thẻ và ô trả lời ẩn đi. Tin tiếp theo của cuộc trò chuyện mang ô trả lời trở lại. Mỗi tin chỉ trả lời được một lần. Nếu gửi lỗi hoặc chưa có xác nhận, ô trả lời vẫn còn để thử lại. Nếu điện thoại báo tin đã hết hiệu lực, ô trả lời ẩn đến tin sau.
+
+Điện thoại nhận ra cuộc trò chuyện bằng mã lối tắt của ứng dụng gốc, hoặc bằng người gửi trong cùng một thông báo. Đồng hồ chỉ nhận mã ngẫu nhiên. Mã này nằm trong bộ nhớ, nên sau khi Wear Bridge trên điện thoại khởi động lại, tin mới sẽ vào một thẻ mới.
 
 Khi một thông báo gốc mang nhiều tin mới, điện thoại chuyển từng tin. Ảnh trong thẻ được đọc từ bộ nhớ của app và hết hạn cùng tin. Mẫu thẻ và ảnh so sánh nằm trong [docs/watch-notification-cards](docs/watch-notification-cards/README.md).

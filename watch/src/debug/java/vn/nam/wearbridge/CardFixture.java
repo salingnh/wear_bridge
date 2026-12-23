@@ -9,6 +9,7 @@ import org.json.JSONException;
 /** Posts synthetic cards: adb shell am broadcast -n vn.nam.wearbridge/.CardFixture --es scene group */
 public final class CardFixture extends BroadcastReceiver {
     private static final String NODE = "local_fixture", CALL_ID = "fixture-call";
+    private static String latest = "";
     private static final String CHAT = "01000000-0000-4000-8000-00000000000";
 
     @Override public void onReceive(Context context, Intent intent) {
@@ -38,6 +39,16 @@ public final class CardFixture extends BroadcastReceiver {
                 show(context, message("m1", "WhatsApp", "Minh Anh", "Họp lúc 3 giờ nhé", now, null, 3, 1, "", true, UUID.randomUUID().toString()));
                 show(context, message("m2", "WhatsApp", "Lan", "Đã đặt bàn", now + 1, null, 4, 2, "Nhóm nấu ăn", false, reply));
             }
+            // A chat whose source notification was removed and posted again keeps its scope.
+            case "again" -> show(context, message("d3-" + now, "Messenger", "Minh Anh", "Mình đang ở cổng sau", now, null, 1, 1, "", true, reply));
+            case "two", "chats" -> {
+                for (int i = 1; i <= ("two".equals(scene) ? 2 : 5); i++) {
+                    show(context, message("c" + i, "Messenger", "Bạn mẫu " + i, "Tin thử " + i, now + i, null, 10 + i, 10 + i, "", true,
+                            CHAT.replaceFirst("01", "02") + i));
+                }
+            }
+            // Stands in for the phone's receipt, which needs a paired phone.
+            case "accepted" -> MessageInbox.settle(context, NODE, latest, "Mình xuống ngay", Packet.ACCEPTED);
             case "photo" -> show(context, message("p1", "Viber", "Quỳnh", "", now, DemoImage.jpeg(), 5, 4, "", true, reply));
             case "photos" -> {
                 show(context, message("q1", "Telegram", "Quỳnh", "", now, DemoImage.jpeg(), 6, 4, "", true, ""));
@@ -50,12 +61,13 @@ public final class CardFixture extends BroadcastReceiver {
     }
 
     private static void show(Context context, Packet packet) throws JSONException {
+        if (!packet.replyToken.isEmpty()) latest = packet.replyToken;
         WatchReceiver.show(context, NODE, packet.encode());
     }
 
     private static Packet message(String id, String app, String sender, String text, long at, byte[] jpeg,
             int thread, int person, String conversation, boolean direct, String reply) {
-        return new Packet("msg", id, app, sender, text, at, jpeg, reply, CHAT + thread)
-                .withConversation(CHAT + person, conversation, direct);
+        return new Packet("msg", id, app, sender, text, at, jpeg, reply, CHAT + Integer.toHexString(thread))
+                .withConversation(CHAT + Integer.toHexString(person), conversation, direct);
     }
 }

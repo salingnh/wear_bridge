@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.service.notification.StatusBarNotification;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -18,10 +19,12 @@ final class MessageInbox {
     private static final int CARD_ID = 4;
     private static final int LIMIT = 40;
     static final int CARD_HISTORY = 8;
+    private static final String TAG = "chat:", APP = "wearbridge.app", OPEN = "wearbridge.open";
     private static final String HISTORY = "recent_messages";
     private static final LinkedHashMap<String, Entry> RECENT = new LinkedHashMap<>();
 
-    record Entry(String node, Packet packet, Notification.Action reply) {
+    /** The reply sent to this message from the watch is kept in {@code sent}. */
+    record Entry(String node, Packet packet, Notification.Action reply, String sent) {
         String thread() {
             return node + ":" + (packet.scope.isEmpty() ? "message:" + packet.id : packet.scope);
         }
@@ -58,47 +61,106 @@ final class MessageInbox {
     static synchronized void post(Context context, NotificationManager manager, String node, Packet packet,
             Notification.Action reply) {
         long now = System.currentTimeMillis();
-        Entry incoming = new Entry(node, packet, reply);
-        Entry previous = RECENT.put(node + ":" + packet.id, incoming);
-        List<Entry> source = messages(packet.app, now);
+        String key = node + ":" + packet.id;
+        Entry previous = RECENT.get(key);
+        String sent = previous == null ? "" : previous.sent();
+        // The token of an answered message sends nothing more, for example when its photo arrives later.
+        if (!sent.isEmpty() && packet.replyToken.equals(previous.packet().replyToken)) reply = null;
+        Entry incoming = new Entry(node, packet, reply, sent);
+        RECENT.put(key, incoming);
         while (RECENT.size() > LIMIT) RECENT.remove(RECENT.keySet().iterator().next());
-        if (source.isEmpty()) return;
+        clearOldLayouts(manager);
+        List<Entry> thread = thread(incoming.thread(), now);
+        if (thread.isEmpty()) return;
+        Notification active = active(manager, incoming.thread());
+        boolean repeated = previous != null && previous.packet().text.equals(packet.text);
+        if (active == null && (repeated || thread.get(0) != incoming)) return;
+        notify(context, manager, thread, active, previous != null || thread.get(0) != incoming, now);
+    }
 
-        // Clear the superseded RC13 notification layout for this source on upgrade.
-        String legacyGroup = "messages:" + packet.app;
-        String tag = tag(packet.app);
-        String channel = WatchReceiver.priorityMessages(context) ? WatchReceiver.MSG_HIGH : WatchReceiver.MSG;
-        boolean active = false;
-        for (var notification : manager.getActiveNotifications()) {
-            if (legacyGroup.equals(notification.getNotification().getGroup())) {
-                manager.cancel(notification.getTag(), notification.getId());
+    /**
+     * Ends a reply attempt on its card. An accepted reply is shown there and takes the reply box away until the
+     * next message, because the phone sends at most one reply to each message. Returns false if the card is gone.
+     */
+    static synchronized boolean settle(Context context, String node, String token, String text, String result) {
+        long now = System.currentTimeMillis();
+        for (var item : RECENT.entrySet()) {
+            Entry entry = item.getValue();
+            if (!entry.node().equals(node) || !entry.packet().replyToken.equals(token)) continue;
+            boolean accepted = Packet.ACCEPTED.equals(result);
+            if (accepted || Packet.UNAVAILABLE.equals(result)) {
+                item.setValue(new Entry(node, entry.packet(), null, accepted ? text : entry.sent()));
             }
-            if (notification.getId() == CARD_ID && tag.equals(notification.getTag())) {
-                channel = notification.getNotification().getChannelId();
-                active = true;
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            List<Entry> thread = thread(entry.thread(), now);
+            Notification active = active(manager, entry.thread());
+            if (active == null || thread.isEmpty()) return false;
+            notify(context, manager, thread, active, true, now);
+            return true;
+        }
+        return false;
+    }
+
+    private static List<Entry> thread(String thread, long now) {
+        return recent(now).stream().filter(entry -> thread.equals(entry.thread())).collect(Collectors.toList());
+    }
+
+    private static Notification active(NotificationManager manager, String thread) {
+        for (var entry : manager.getActiveNotifications()) {
+            if (entry.getId() == CARD_ID && tag(thread).equals(entry.getTag())) return entry.getNotification();
+        }
+        return null;
+    }
+
+    /** Removes cards that earlier versions posted per message group or per app. */
+    private static void clearOldLayouts(NotificationManager manager) {
+        for (var entry : manager.getActiveNotifications()) {
+            String group = entry.getNotification().getGroup(), tag = entry.getTag();
+            if (group != null && group.startsWith("messages:")
+                    || entry.getId() == CARD_ID && tag != null && tag.startsWith("inbox:")) {
+                manager.cancel(tag, entry.getId());
             }
         }
+    }
 
-        Entry latest = source.get(0);
-        if (!active && latest != incoming) return;
+    private static void notify(Context context, NotificationManager manager, List<Entry> thread, Notification active,
+            boolean quiet, long now) {
+        Entry latest = thread.get(0);
         Packet visible = latest.packet();
+        String channel = active != null ? active.getChannelId()
+                : WatchReceiver.priorityMessages(context) ? WatchReceiver.MSG_HIGH : WatchReceiver.MSG;
         Intent detail = open(context, visible.app);
+        // Each chat needs its own PendingIntent, or a newer chat would replace the messages of an older one.
+        detail.setData(Uri.fromParts("wearbridge-inbox", visible.app, latest.thread()));
         MessageActivity.putDetails(detail, visible);
-        putHistory(detail, source);
-        PendingIntent open = PendingIntent.getActivity(context, 0, detail,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        putHistory(detail, thread);
         Notification hidden = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)
                 .setContentTitle("Wear Bridge").setContentText("Có tin nhắn mới").build();
-        boolean singleThread = source.stream().allMatch(entry -> entry.thread().equals(latest.thread()));
+        // No content intent: Wear OS would add a button that leaves the card for this app.
         Notification.Builder card = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)
-                .setColor(0xff92e8cb).setWhen(visible.time).setShowWhen(true)
-                .setAutoCancel(true).setContentIntent(open).setPublicVersion(hidden)
+                .setColor(0xff92e8cb).setWhen(visible.time).setShowWhen(true).setPublicVersion(hidden)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_MESSAGE)
-                .setLocalOnly(true).setOnlyAlertOnce(previous != null || latest != incoming)
+                .setLocalOnly(true).setOnlyAlertOnce(quiet)
                 .setTimeoutAfter(visible.expires() - now)
-                .setStyle(MessageCard.style(context, source, singleThread));
-        if (singleThread && latest.reply() != null) card.addAction(latest.reply());
-        manager.notify(tag, CARD_ID, card.build());
+                .setStyle(MessageCard.style(context, thread));
+        card.getExtras().putString(APP, visible.app);
+        card.getExtras().putParcelable(OPEN, PendingIntent.getActivity(context, 0, detail,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        if (latest.reply() != null) card.addAction(latest.reply());
+        manager.notify(tag(latest.thread()), CARD_ID, card.build());
+    }
+
+    static boolean isCard(StatusBarNotification entry) {
+        return entry.getId() == CARD_ID && entry.getTag() != null && entry.getTag().startsWith(TAG);
+    }
+
+    static String app(Notification card) {
+        return card.extras.getString(APP, "");
+    }
+
+    /** Opens the messages of a card from the list in the app. */
+    static PendingIntent open(Notification card) {
+        return card.extras.getParcelable(OPEN);
     }
 
     private static void putHistory(Intent detail, List<Entry> entries) {
@@ -113,6 +175,7 @@ final class MessageInbox {
             item.putString("conversation", packet.conversation);
             item.putBoolean("direct", packet.direct);
             item.putString("text", packet.text.isEmpty() && packet.jpeg != null ? "Ảnh xem trước" : packet.text);
+            item.putString("sent", entry.sent());
             item.putLong("expires", packet.expires());
             item.putBoolean("latest", history.isEmpty());
             history.add(item);
@@ -139,7 +202,7 @@ final class MessageInbox {
                 && item.getLong("expires") == detail.getLongExtra("expires", 0);
     }
 
-    static String tag(String app) {
-        return "inbox:" + app;
+    static String tag(String thread) {
+        return TAG + thread;
     }
 }

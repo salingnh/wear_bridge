@@ -18,7 +18,13 @@ import org.json.JSONException;
 public final class WatchReplyReceiver extends BroadcastReceiver {
     private static final String INPUT = "reply_text", CARD = "card";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final ConcurrentHashMap<String, Object> PENDING = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Attempt> PENDING = new ConcurrentHashMap<>();
+
+    /** Compared by identity: two attempts can carry the same text. */
+    private static final class Attempt {
+        final String text;
+        Attempt(String text) { this.text = text; }
+    }
 
     static Notification.Action action(Context context, String node, Packet packet) {
         Uri identity = Uri.fromParts("wearbridge", packet.replyToken, null);
@@ -68,7 +74,7 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
         }
 
         Context app = context.getApplicationContext();
-        Object attempt = new Object();
+        Attempt attempt = new Attempt(text);
         if (PENDING.putIfAbsent(key, attempt) != null) return;
         status(app, key, call, call ? "Đang chuyển thao tác cuộc gọi…" : "Đang chuyển câu trả lời đến điện thoại…");
         PendingResult async = goAsync();
@@ -80,12 +86,12 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
         MAIN.postDelayed(finish, 7_000);
         MAIN.postDelayed(() -> {
             if (PENDING.remove(key, attempt)) {
-                status(app, key, call, "Chưa có xác nhận. Kiểm tra ứng dụng gốc trước khi thử lại.");
+                finish(app, key, id, call, attempt, "", "Chưa có xác nhận. Kiểm tra ứng dụng gốc trước khi thử lại.");
             }
         }, 12_000);
         Wearable.getMessageClient(app).sendMessage(node, Packet.REPLY_PATH, data).addOnCompleteListener(task -> {
             if (!task.isSuccessful() && PENDING.remove(key, attempt)) {
-                status(app, key, call, "Chưa chuyển được yêu cầu đến điện thoại.");
+                finish(app, key, id, call, attempt, "", "Chưa chuyển được yêu cầu đến điện thoại.");
             }
             if (MAIN.hasCallbacks(finish)) {
                 MAIN.removeCallbacks(finish);
@@ -95,12 +101,13 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
     }
 
     private static void requestAction(Context context, String node, String key, Packet request,
-            byte[] data, Object attempt, PendingResult async) {
+            byte[] data, Attempt attempt, PendingResult async) {
         boolean call = Packet.CALL_ACTION.equals(request.kind);
         Runnable timeout = () -> {
             try {
                 if (PENDING.remove(key, attempt)) {
-                    status(context, key, call, "Chưa nhận được kết quả từ S24. Kiểm tra ứng dụng gốc trước khi thử lại.");
+                    finish(context, key, request.id, call, attempt, "",
+                            "Chưa nhận được kết quả từ S24. Kiểm tra ứng dụng gốc trước khi thử lại.");
                 }
             } finally {
                 async.finish();
@@ -116,7 +123,7 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
                                 ? actionResponse(request, task.getResult(), System.currentTimeMillis()) : null;
                         String text = receipt == null ? "Không nhận được kết quả hợp lệ từ S24."
                                 : receiptText(receipt);
-                        status(context, key, call, text);
+                        finish(context, key, request.id, call, attempt, receipt == null ? "" : receipt.text, text);
                     } finally {
                         async.finish();
                     }
@@ -137,10 +144,24 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
     static void receipt(Context context, String node, Packet packet) {
         MAIN.post(() -> {
             String key = node + ":" + packet.id;
-            PENDING.remove(key);
+            Attempt attempt = PENDING.remove(key);
             boolean call = Packet.CALL_RECEIPT.equals(packet.kind);
-            status(context, key, call, receiptText(packet));
+            if (attempt == null) status(context, key, call, receiptText(packet));
+            else finish(context, key, packet.id, call, attempt, packet.text, receiptText(packet));
         });
+    }
+
+    /** The card itself shows an accepted reply, so a second notification would only repeat it. */
+    private static void finish(Context context, String key, String id, boolean call, Attempt attempt, String result,
+            String text) {
+        String node = key.substring(0, key.length() - id.length() - 1);
+        boolean onCard = !call && MessageInbox.settle(context, node, id, attempt.text, result);
+        if (!onCard || !Packet.ACCEPTED.equals(result)) {
+            status(context, key, call, text);
+            return;
+        }
+        WatchReceiver.last = text;
+        context.getSystemService(NotificationManager.class).cancel("reply:" + key, 2);
     }
 
     private static String receiptText(Packet packet) {

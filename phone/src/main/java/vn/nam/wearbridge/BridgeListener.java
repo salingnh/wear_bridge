@@ -59,8 +59,15 @@ public final class BridgeListener extends NotificationListenerService {
             return true;
         }
     };
-    private final LinkedHashMap<String, Long> acceptedReplies = new LinkedHashMap<>() {
-        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, Long> entry) {
+    /** Outlives the source notifications, but never the process. Keys are digests. */
+    private final LinkedHashMap<String, Conversation> conversations = new LinkedHashMap<>(40, .75f, true) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, Conversation> entry) {
+            return size() > 128;
+        }
+    };
+    private record AcceptedReply(String text, long until) {}
+    private final LinkedHashMap<String, AcceptedReply> acceptedReplies = new LinkedHashMap<>() {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, AcceptedReply> entry) {
             return size() > 128;
         }
     };
@@ -142,6 +149,8 @@ public final class BridgeListener extends NotificationListenerService {
         Integer fingerprint;
         Delivery delivery;
         String replyToken = "";
+        /** The notification whose action the token stands for. */
+        State owner;
         ReplyTarget reply;
         long postTime, replyUntil, replySourceTime;
         SenderId replySender;
@@ -205,24 +214,33 @@ public final class BridgeListener extends NotificationListenerService {
         CallControl callControl;
         boolean callActionUsed;
         final String id = UUID.randomUUID().toString();
-        long lastTime;
         volatile long messageEpoch;
-        volatile MessageSlot latest;
+        volatile Conversation conversation = new Conversation();
+        String conversationKey;
+        String title;
         final Map<MessageSlot, Runnable> pendingPreviews = new HashMap<>();
+
+        long now() { return conversation.now(); }
+        synchronized void advanceMessageEpoch() { messageEpoch++; }
+        synchronized boolean startMessage(long epoch, MessageSlot slot, long revision, Delivery delivery) {
+            return messageEpoch == epoch && slot.startDelivery(revision, delivery);
+        }
+    }
+
+    private static final class Conversation {
+        final String scope = UUID.randomUUID().toString();
+        long lastTime;
+        volatile MessageSlot latest;
         final Map<SenderId, String> displayIdentities = new LinkedHashMap<>();
         final List<SenderId> previousSenders = new ArrayList<>();
+
+        long now() { return lastTime = Math.max(System.currentTimeMillis(), lastTime + 1); }
 
         String displayIdentity(SenderId sender) {
             if (!sender.hasIdentity()) return "";
             String identity = displayIdentities.computeIfAbsent(sender, unused -> UUID.randomUUID().toString());
             if (displayIdentities.size() > 32) displayIdentities.remove(displayIdentities.keySet().iterator().next());
             return identity;
-        }
-
-        long now() { return lastTime = Math.max(System.currentTimeMillis(), lastTime + 1); }
-        synchronized void advanceMessageEpoch() { messageEpoch++; }
-        synchronized boolean startMessage(long epoch, MessageSlot slot, long revision, Delivery delivery) {
-            return messageEpoch == epoch && slot.startDelivery(revision, delivery);
         }
 
         MessageSlot observe(long time, SenderId sender) {
@@ -350,10 +368,11 @@ public final class BridgeListener extends NotificationListenerService {
         state.advanceMessageEpoch();
         state.pendingPreviews.values().forEach(images::remove);
         state.pendingPreviews.clear();
-        if (state.latest != null) {
-            state.latest.replyToken = "";
-            state.latest.reply = null;
-            state.latest.delivery = null;
+        MessageSlot latest = state.conversation.latest;
+        if (latest != null && latest.owner == state) {
+            latest.replyToken = "";
+            latest.reply = null;
+            latest.delivery = null;
         }
     }
 
@@ -447,11 +466,11 @@ public final class BridgeListener extends NotificationListenerService {
             invalidateMessages(state);
             return;
         }
-        if (message != null && message.getSenderPerson() == null) {
-            // MessagingStyle uses a null sender for a message written by the local user.
+        if (message != null && isOwn(message, extras)) {
             invalidateMessages(state);
             return;
         }
+        joinConversation(state, sbn, message, title);
         for (Unseen earlier : unseenMessages(state, extras, message)) {
             // A picture outside the messages array belongs to the newest message only.
             forwardMessage(state, sbn, source, fixture, session, admittedAtOverload, earlier.message(), null, title,
@@ -461,19 +480,75 @@ public final class BridgeListener extends NotificationListenerService {
                 Preview.source(extras, message, parts.preceding()), Preview.missing(message, parts.hasOtherImage()));
     }
 
+    /** MessagingStyle marks the local user with no sender, or with the Person that the style names as the user. */
+    private static boolean isOwn(Notification.MessagingStyle.Message message, Bundle extras) {
+        Person sender = message.getSenderPerson();
+        if (sender == null) return true;
+        return extras.get(Notification.EXTRA_MESSAGING_PERSON) instanceof Person self && self.getKey() != null
+                && !self.getKey().isBlank() && self.getKey().equals(sender.getKey());
+    }
+
+    /** Finds the conversation of this post. Without proof that it is a known one, the post gets its own. */
+    private void joinConversation(State state, StatusBarNotification sbn, Notification.MessagingStyle.Message message,
+            String title) {
+        String key = conversationKey(sbn, message);
+        // Some sources count unread messages in the title.
+        String shared = Packet.crop(sbn.getNotification().extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE), 120);
+        String name = signature((shared.isEmpty() ? title : shared).replaceFirst("\\s*\\(\\d[^)]*\\)$", ""));
+        MessageSlot latest = state.conversation.latest;
+        boolean same = latest == null ? key == null : key != null ? key.equals(state.conversationKey)
+                : state.conversationKey == null && (name.equals(state.title) || contains(sbn, latest));
+        state.title = name;
+        if (same) return;
+        invalidateMessages(state);
+        state.conversationKey = key;
+        state.conversation = key == null ? new Conversation()
+                : conversations.computeIfAbsent(key, unused -> new Conversation());
+        MessageSlot known = state.conversation.latest;
+        // A message without a time cannot be told apart from an earlier one.
+        if (known != null && known.sourceTime == 0) state.conversation.latest = null;
+    }
+
+    private static String conversationKey(StatusBarNotification sbn, Notification.MessagingStyle.Message message) {
+        if (message == null) return null;
+        Notification notification = sbn.getNotification();
+        Bundle extras = notification.extras;
+        SenderId peer = senderId(message);
+        boolean direct = extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION)
+                && !extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION);
+        boolean knownPeer = direct && peer.hasIdentity();
+        String shortcut = notification.getShortcutId();
+        boolean hasShortcut = shortcut != null && !shortcut.isBlank();
+        if (!hasShortcut && !knownPeer) return null;
+        // The same person can also have a second chat, such as a secret one, so a peer needs the notification key too.
+        return signature(sbn.getUser().hashCode() + "\n" + sbn.getPackageName() + "\n"
+                + (hasShortcut ? "shortcut\n" + shortcut : "key\n" + sbn.getKey())
+                + (knownPeer ? "\n" + peer.key() + "\n" + peer.uri() : ""));
+    }
+
+    private static boolean contains(StatusBarNotification sbn, MessageSlot known) {
+        Parcelable[] history = sbn.getNotification().extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (history == null || known.sourceTime == 0 || !known.sender.hasIdentity()) return false;
+        for (var message : Notification.MessagingStyle.Message.getMessagesFromBundleArray(history)) {
+            if (message.getTimestamp() == known.sourceTime && known.sender.equals(senderId(message))) return true;
+        }
+        return false;
+    }
+
     private record Unseen(Notification.MessagingStyle.Message message, Notification.MessagingStyle.Message preceding) {}
 
     /** One post can carry several new messages, such as a photo followed by its text. */
     private static List<Unseen> unseenMessages(State state, Bundle extras, Notification.MessagingStyle.Message newest) {
         Parcelable[] history = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
         if (newest == null || history == null || history.length < 2) return List.of();
-        long after = state.latest == null ? System.currentTimeMillis() - Packet.MESSAGE_TTL : state.latest.sourceTime;
+        MessageSlot latest = state.conversation.latest;
+        long after = latest == null ? System.currentTimeMillis() - Packet.MESSAGE_TTL : latest.sourceTime;
         if (after <= 0) return List.of();
         List<Unseen> unseen = new ArrayList<>();
         Notification.MessagingStyle.Message previous = null;
         for (var message : Notification.MessagingStyle.Message.getMessagesFromBundleArray(history)) {
             // An equal timestamp can be the photo half of the newest message, which is handled with its caption.
-            if (message.getSenderPerson() != null && message.getTimestamp() > after
+            if (!isOwn(message, extras) && message.getTimestamp() > after
                     && message.getTimestamp() < newest.getTimestamp()) unseen.add(new Unseen(message, previous));
             previous = message;
         }
@@ -488,7 +563,7 @@ public final class BridgeListener extends NotificationListenerService {
         Bundle extras = notification.extras;
         long sourceTime = sourceTime(message);
         SenderId senderId = senderId(message);
-        MessageSlot slot = state.observe(sourceTime, senderId);
+        MessageSlot slot = state.conversation.observe(sourceTime, senderId);
         if (slot == null) return;
         long revision = invalidatePreview(state, slot);
         if (message != null && message.getText() != null) body = Packet.crop(message.getText(), 500);
@@ -547,7 +622,7 @@ public final class BridgeListener extends NotificationListenerService {
     private void publishMessage(State state, MessageSlot slot, long revision, Message message, Preview image) {
         if (!allowed(message.source(), message.fixture())) return;
         String body = message.body();
-        boolean latest = state.latest == slot;
+        boolean latest = state.conversation.latest == slot;
         if (latest) {
             PhoneState.lastProbe = message.source().label + " · chữ: " + (body.isEmpty() ? "không thấy" : "có")
                     + " · ảnh: " + image.status + " · trả lời: " + (message.reply() == null ? "không thấy" : "có");
@@ -556,12 +631,16 @@ public final class BridgeListener extends NotificationListenerService {
             String fallback = "Mở ảnh trên điện thoại.";
             body = body.isEmpty() ? fallback : Packet.crop(body, 480 - fallback.length()) + "\n" + fallback;
         }
+        ReplyTarget reply = latest ? message.reply() : null;
+        // Skipping the newest message would leave the card on an older one whose reply no longer works.
+        if (body.isEmpty() && image.bytes == null && reply != null && message.sourceTime() > 0) {
+            body = "Mở tin nhắn trên điện thoại.";
+        }
         if (body.isEmpty() && image.bytes == null) {
             slot.replyToken = "";
             return;
         }
 
-        ReplyTarget reply = latest ? message.reply() : null;
         if (!forwarding(message.source(), message.fixture(), message.connection())) {
             slot.fingerprint = null;
             slot.replyToken = "";
@@ -597,6 +676,7 @@ public final class BridgeListener extends NotificationListenerService {
             slot.replyToken = UUID.randomUUID().toString();
             slot.replyUntil = message.time() + Packet.MESSAGE_TTL;
         }
+        slot.owner = state;
         slot.postTime = message.postTime();
         slot.replySourceTime = message.sourceTime();
         slot.replySender = message.senderId();
@@ -606,8 +686,8 @@ public final class BridgeListener extends NotificationListenerService {
         Delivery delivery = new Delivery();
         slot.delivery = delivery;
         send(new Packet("msg", slot.id, message.source().label, message.name(), body,
-                message.time(), image.bytes, slot.replyToken, state.id)
-                .withConversation(state.displayIdentity(message.senderId()), message.conversation(), message.direct())
+                message.time(), image.bytes, slot.replyToken, state.conversation.scope)
+                .withConversation(state.conversation.displayIdentity(message.senderId()), message.conversation(), message.direct())
                 .withAvatar(message.avatar()).withRequestResponse(),
                 () -> forwarding(message.source(), message.fixture(), message.connection())
                         && (image.bytes == null || postOverload.get() == message.admittedAtOverload())
@@ -799,20 +879,23 @@ public final class BridgeListener extends NotificationListenerService {
 
     private String deliverReply(Packet request) {
         long now = System.currentTimeMillis();
-        Long acceptedUntil = acceptedReplies.get(request.id);
-        if (acceptedUntil != null && acceptedUntil > now) return Packet.ACCEPTED;
+        AcceptedReply accepted = acceptedReplies.get(request.id);
+        if (accepted != null && accepted.until() > now) {
+            // A retry of the same text was already sent. Other text was not, so it must not be reported as sent.
+            return accepted.text().equals(signature(request.text)) ? Packet.ACCEPTED : Packet.UNAVAILABLE;
+        }
         if (connected != this || request.expires() <= now) return Packet.UNAVAILABLE;
         try {
             for (StatusBarNotification sbn : getActiveNotifications()) {
                 State state = items.get(sbn.getKey());
-                MessageSlot slot = state == null ? null : state.latest;
-                if (slot == null || !request.id.equals(slot.replyToken) || slot.postTime != sbn.getPostTime()
+                MessageSlot slot = state == null ? null : state.conversation.latest;
+                if (slot == null || slot.owner != state || !request.id.equals(slot.replyToken) || slot.postTime != sbn.getPostTime()
                         || slot.replyUntil <= now || !forwarding(sbn)) continue;
                 Notification active = sbn.getNotification();
                 if (active == null || active.extras == null) continue;
                 Notification.MessagingStyle.Message latest = latestMessageParts(active.extras).latest();
                 if (slot.replySourceTime != sourceTime(latest) || !slot.replySender.equals(senderId(latest))
-                        || (latest != null && latest.getSenderPerson() == null)) continue;
+                        || (latest != null && isOwn(latest, active.extras))) continue;
                 ReplyTarget reply = ReplyTarget.from(replyAction(active));
                 if (reply == null || !reply.matches(slot.reply)) return Packet.UNAVAILABLE;
                 RemoteInput input = reply.input();
@@ -823,7 +906,7 @@ public final class BridgeListener extends NotificationListenerService {
                 RemoteInput.setResultsSource(fillIn, RemoteInput.SOURCE_FREE_FORM_INPUT);
                 if (connected != this || !forwarding(sbn)) return Packet.UNAVAILABLE;
                 reply.intent().send(this, 0, fillIn);
-                acceptedReplies.put(request.id, slot.replyUntil);
+                acceptedReplies.put(request.id, new AcceptedReply(signature(request.text), slot.replyUntil));
                 return Packet.ACCEPTED;
             }
             return Packet.UNAVAILABLE;

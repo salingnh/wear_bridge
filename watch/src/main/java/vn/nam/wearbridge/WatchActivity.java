@@ -107,14 +107,14 @@ public final class WatchActivity extends Activity {
                     Packet.crop(body, 64), () -> startActivity(MessageInbox.open(this, source.getKey())));
         }
         for (StatusBarNotification active : manager().getActiveNotifications()) {
-            String tag = active.getTag();
-            if (active.getId() != 4 || tag == null || !tag.startsWith("inbox:")) continue;
-            String app = tag.substring("inbox:".length());
-            if (sources.containsKey(app)) continue;
+            // Cards can outlive the messages in memory when Wear OS stops this process.
+            if (!MessageInbox.isCard(active)) continue;
             Notification notification = active.getNotification();
+            String app = MessageInbox.app(notification);
+            if (sources.containsKey(app)) continue;
             String text = notification.extras.getCharSequence(Notification.EXTRA_TEXT, "").toString();
             WatchUi.row(this, box, app, text.isEmpty() ? "Ảnh xem trước" : text,
-                    () -> open(notification.contentIntent));
+                    () -> open(MessageInbox.open(notification)));
         }
         WatchUi.row(this, box, "Cài đặt", "", this::showSettings);
         renderCalls();

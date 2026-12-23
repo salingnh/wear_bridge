@@ -69,15 +69,6 @@ public final class MessageCardTest {
         assertEquals(app, messages().get(0).getSenderPerson().getName().toString());
     }
 
-    @Test public void severalConversationsStayLabelledAndOfferNoReply() throws Exception {
-        post("a", "Lan", "Một", 0, null, thread, lan, "", true);
-        post("b", "Quỳnh", "Hai", 1, null, UUID.randomUUID().toString(), "", "Nhóm thử", false);
-        assertEquals(app + " · 2 cuộc trò chuyện", title());
-        assertEquals(List.of("Lan", "Quỳnh · Nhóm thử"), messages().stream()
-                .map(m -> m.getSenderPerson().getName().toString()).collect(Collectors.toList()));
-        assertNull(card().actions);
-    }
-
     @Test public void samePhotoSentTwiceIsShownTwiceWithItsCaption() throws Exception {
         byte[] jpeg = DemoImage.jpeg();
         post("a", "Lan", "", 0, jpeg, thread, lan, "", true);
@@ -133,7 +124,7 @@ public final class MessageCardTest {
 
     private Notification card() {
         return Arrays.stream(manager.getActiveNotifications())
-                .filter(entry -> MessageInbox.tag(app).equals(entry.getTag())).findFirst().orElseThrow().getNotification();
+                .filter(entry -> MessageInbox.tag(node + ":" + thread).equals(entry.getTag())).findFirst().orElseThrow().getNotification();
     }
 
     private String title() {

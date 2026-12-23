@@ -57,7 +57,7 @@ public final class WatchMessageIdentityTest {
         assertTrue(shadowOf(oldReply).isCanceled());
         assertFalse(shadowOf(messageCard(testApp).actions[0].actionIntent).isCanceled());
 
-        manager.cancel(MessageInbox.tag(testApp), 4);
+        manager.cancel(MessageInbox.tag(node + ":" + scope), 4);
         show(first);
         assertEquals(0, messageCards());
         assertNull(messageCard(testApp));
@@ -164,14 +164,15 @@ public final class WatchMessageIdentityTest {
         assertNull(WatchReplyReceiver.actionResponse(request, wrong.encode(), time));
     }
 
-    @Test public void twoAppsWithTwoMessagesEachProduceTwoCardsAndKeepThreadsSeparate() throws Exception {
+    @Test public void eachChatHasItsOwnCardAndANewCardFollowsThePrioritySetting() throws Exception {
         show(new Packet("msg", "m1", "Messenger", "Minh", "Một", time, null, "", scope));
         show(new Packet("msg", "m2", "Messenger", "An", "Hai", time + 1, null, "", UUID.randomUUID().toString()));
         WatchReceiver.setPriorityMessages(context, true);
-        show(new Packet("msg", "w1", "WhatsApp", "Lan", "Ba", time, null, "", scope));
-        show(new Packet("msg", "w2", "WhatsApp", "Lan", "Bốn", time + 1, null, "", scope));
+        String chat = UUID.randomUUID().toString();
+        show(new Packet("msg", "w1", "WhatsApp", "Lan", "Ba", time, null, "", chat));
+        show(new Packet("msg", "w2", "WhatsApp", "Lan", "Bốn", time + 1, null, "", chat));
         show(new Packet("call", "call", "Messenger", "An", "", time, null));
-        assertEquals(2, messageCards());
+        assertEquals(3, messageCards());
         assertNotEquals(WatchReceiver.MSG_HIGH, messageCard("Messenger").getChannelId());
         assertEquals(WatchReceiver.MSG_HIGH, messageCard("WhatsApp").getChannelId());
         assertEquals("Bốn", messageCard("WhatsApp").extras.getCharSequence(Notification.EXTRA_TEXT));
@@ -181,7 +182,7 @@ public final class WatchMessageIdentityTest {
         assertNotEquals(messenger.get(0).thread(), messenger.get(1).thread());
         assertEquals(whatsApp.get(0).thread(), whatsApp.get(1).thread());
         Notification whatsAppCard = messageCard("WhatsApp");
-        var opened = shadowOf(whatsAppCard.contentIntent).getSavedIntent();
+        var opened = shadowOf(MessageInbox.open(whatsAppCard)).getSavedIntent();
         assertEquals(InboxActivity.class.getName(), opened.getComponent().getClassName());
         assertNull(whatsAppCard.actions);
         assertEquals(List.of("Ba", "Bốn"), cardMessages(whatsAppCard).stream()
@@ -202,7 +203,7 @@ public final class WatchMessageIdentityTest {
         show(message("third", time + 2, null, "").withConversation(sameNamePerson, "Nhóm thử", false));
         show(message("fourth", time + 3, null, "").withConversation("", "Nhóm thử", false));
         show(message("fifth", time + 4, null, "").withConversation(firstPerson, "Nhóm thử", false));
-        Intent intent = shadowOf(messageCard(testApp).contentIntent).getSavedIntent();
+        Intent intent = shadowOf(MessageInbox.open(messageCard(testApp))).getSavedIntent();
         try (var controller = Robolectric.buildActivity(InboxActivity.class, intent).setup()) {
             List<String> text = labels(controller.get().findViewById(android.R.id.content));
             assertEquals(List.of("Nhóm thử", testApp, "Fixture", "Text", "Text", "Fixture", "Text",
@@ -210,17 +211,16 @@ public final class WatchMessageIdentityTest {
         }
     }
 
-    @Test public void differentThreadsRequireSelectionAndNeverExposeLatestReplyOnAppCard() throws Exception {
+    @Test public void appListAsksWhichChatBeforeOfferingItsReply() throws Exception {
         String firstToken = UUID.randomUUID().toString();
         String secondToken = UUID.randomUUID().toString();
         String secondScope = UUID.randomUUID().toString();
         show(message("first", time, null, firstToken).withConversation("", "Nhóm một", false));
         show(new Packet("msg", "second", testApp, "Fixture", "Khác", time + 1, null, secondToken, secondScope)
                 .withConversation("", "Nhóm hai", false));
-        Notification card = messageCard(testApp);
-        assertNull(card.actions);
+        assertEquals(2, messageCards());
         assertNotEquals(inbox().get(0).reply().actionIntent, inbox().get(1).reply().actionIntent);
-        Intent intent = shadowOf(card.contentIntent).getSavedIntent();
+        Intent intent = MessageInbox.open(context, testApp);
         try (var controller = Robolectric.buildActivity(InboxActivity.class, intent).setup()) {
             View root = controller.get().findViewById(android.R.id.content);
             assertFalse(labels(root).contains("Trả lời"));
@@ -304,8 +304,8 @@ public final class WatchMessageIdentityTest {
 
     private Notification messageCard(String app) {
         return Arrays.stream(manager.getActiveNotifications())
-                .filter(entry -> MessageInbox.tag(app).equals(entry.getTag()))
-                .map(StatusBarNotification::getNotification).findFirst().orElse(null);
+                .filter(entry -> MessageInbox.isCard(entry) && entry.getTag().contains(node))
+                .map(StatusBarNotification::getNotification).filter(card -> app.equals(MessageInbox.app(card))).findFirst().orElse(null);
     }
 
     private Packet message(String id, long at, byte[] jpeg, String replyToken) {
@@ -318,7 +318,7 @@ public final class WatchMessageIdentityTest {
 
     private int messageCards() {
         return (int) Arrays.stream(manager.getActiveNotifications())
-                .map(StatusBarNotification::getTag).filter(tag -> tag != null && tag.startsWith("inbox:")).count();
+                .map(StatusBarNotification::getTag).filter(tag -> tag != null && tag.startsWith("chat:")).count();
     }
 
     private Notification card(String id) {

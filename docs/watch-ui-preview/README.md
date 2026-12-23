@@ -25,6 +25,6 @@ Bản `0.2.0-rc.16-ui-preview` có versionCode `16` và dựa trên RC15 `cf4875
 
 - Bật từng nguồn cần thử trên phone. Gửi tin vào hai luồng của cùng app, rồi mở thẻ Wear OS. Thẻ có nhiều luồng đưa đến màn chọn. Chọn từng luồng rồi đối chiếu tên đích và cuộc trò chuyện thực sự nhận tin. Thử hai người cùng tên trong nhóm và hai tin dùng cùng một ảnh.
 - Gọi từ một tài khoản thử. Mở màn cuộc gọi qua thẻ, thử nhận và từ chối trên hai cuộc riêng, rồi để bên gọi cúp trước khi thao tác ở lần thứ ba. Đối chiếu với phía gọi. Trạng thái chuyển thao tác trên đồng hồ chỉ phản ánh việc chuyển lệnh.
-- Kiểm tra giao diện và thứ tự ở ngăn thông báo của Wear OS. Mỗi app nguồn giữ một thẻ tin. Wear OS quyết định cách trình bày và sắp xếp ngăn thông báo. Ưu tiên cuộc gọi đang reo áp dụng trong danh sách Wear Bridge.
+- Kiểm tra giao diện và thứ tự ở ngăn thông báo của Wear OS. Mỗi cuộc trò chuyện giữ một thẻ tin. Wear OS quyết định cách trình bày và sắp xếp ngăn thông báo. Ưu tiên cuộc gọi đang reo áp dụng trong danh sách Wear Bridge.
 
 Ảnh chụp dùng AVD riêng với dữ liệu tạo trên đồng hồ. Chuyển tiếp Data Layer, tác vụ OTT, cuộc gọi thực và thứ tự thẻ trên Galaxy Watch8 còn cần xác nhận trên S24 Ultra và Watch8.
