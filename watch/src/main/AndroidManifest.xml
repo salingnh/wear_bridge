@@ -4,6 +4,9 @@
     <uses-permission android:name="android.permission.VIBRATE"/>
     <!-- Optional caller banner. Android leaves this off until it is granted for the app. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <queries>
+        <intent><action android:name="android.settings.action.MANAGE_OVERLAY_PERMISSION"/></intent>
+    </queries>
     <application android:allowBackup="false" android:icon="@mipmap/ic_wear_launcher" android:roundIcon="@mipmap/ic_wear_launcher" android:label="Wear Bridge" android:theme="@android:style/Theme.Material.NoActionBar">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="false"/>
         <activity android:name=".WatchActivity" android:exported="true">
@@ -14,6 +17,7 @@
         <activity android:name=".InboxActivity" android:exported="false"/>
         <provider android:name=".PreviewProvider" android:authorities="vn.nam.wearbridge.preview" android:exported="false" android:grantUriPermissions="true"/>
         <receiver android:name=".WatchReplyReceiver" android:exported="false"/>
+        <service android:name=".RingingJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name=".WatchReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED"/>

@@ -14,7 +14,14 @@ final class Packet {
     static final String ACCEPTED = "accepted", UNAVAILABLE = "unavailable", FAILED = "failed";
     static final int LIMIT = 48_000, MAX_IMAGE = 28_000, MAX_AVATAR = 3_000;
     static final int MAX_PREVIEW_EDGE = 320;
-    static final long CALL_TTL = 30_000L, MESSAGE_TTL = 300_000L;
+    /** How long a call alert, a request or its receipt may take to arrive. */
+    static final long CALL_TTL = 30_000L;
+    /**
+     * How long a call may ring from its first alert. It normally ends with "clear"; this only bounds a lost one.
+     * App calls usually give up within a minute, so 90 s keeps a real call and drops a stale one soon after.
+     */
+    static final long RING_TTL = 90_000L;
+    static final long MESSAGE_TTL = 300_000L;
     final String kind, id, app, sender, text, scope;
     final long time;
     final byte[] jpeg;
@@ -77,7 +84,15 @@ final class Packet {
         return text.substring(0, end);
     }
     long expires() {
-        return time + ("msg".equals(kind) ? MESSAGE_TTL : CALL_TTL);
+        return time + switch (kind) {
+            case "msg" -> MESSAGE_TTL;
+            // A late "clear" still matters for as long as its card can be up.
+            case "clear" -> RING_TTL;
+            default -> CALL_TTL;
+        };
+    }
+    long ringsUntil() {
+        return time + RING_TTL;
     }
     byte[] encode() throws JSONException {
         JSONObject o = new JSONObject().put("v", 2).put("kind", kind).put("id", id)

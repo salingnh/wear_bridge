@@ -757,7 +757,7 @@ public final class BridgeListener extends NotificationListenerService {
                 if (!state.ringing || state.callActionUsed) {
                     return unavailableCall("Cuộc gọi đã đổi trạng thái hoặc đã có thao tác.");
                 }
-                if (state.callTime + Packet.CALL_TTL <= now) {
+                if (state.callTime + Packet.RING_TTL <= now) {
                     return unavailableCall("Thẻ gọi trên Watch8 đã hết hạn.");
                 }
                 CallActions actions = CallActions.from(sbn);

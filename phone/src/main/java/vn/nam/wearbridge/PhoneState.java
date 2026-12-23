@@ -2,6 +2,8 @@ package vn.nam.wearbridge;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
 import com.google.android.gms.wearable.*;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -40,6 +42,7 @@ final class PhoneState {
             return null;
         }
     }
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     static volatile String lastProbe = "Chưa đọc sự kiện nào.";
     static volatile String lastRoute = "Chưa gửi.";
     static volatile String lastCallCheck = "Nút gọi Watch8: chưa kiểm tra.";
@@ -54,6 +57,11 @@ final class PhoneState {
             .addOnSuccessListener(info -> ok.accept(info.getNodes())).addOnFailureListener(e -> failure.run());
     }
     static void send(Context c, Packet event, BooleanSupplier enabled) {
+        Runnable retry = () -> {
+            // Without its "clear" the watch keeps showing an ended call.
+            if ("clear".equals(event.kind) && event.expires() > System.currentTimeMillis())
+                MAIN.postDelayed(() -> send(c, event, enabled), 5_000);
+        };
         final byte[] bytes;
         try { bytes = event.encode(); } catch (Exception e) { lastRoute = "Không thể đóng gói sự kiện."; return; }
         nodes(c, nodes -> {
@@ -64,11 +72,11 @@ final class PhoneState {
                 if (target != null) { lastRoute = "Có nhiều đồng hồ gần. Chỉ kết nối một đồng hồ để thử."; return; }
                 target = node;
             }
-            if (target == null) { lastRoute = "Không tìm thấy đồng hồ ở gần có cài Wear Bridge."; return; }
+            if (target == null) { lastRoute = "Không tìm thấy đồng hồ ở gần có cài Wear Bridge."; retry.run(); return; }
             if (!enabled.getAsBoolean()) return;
             Wearable.getMessageClient(c).sendMessage(target.getId(), Packet.PATH, bytes)
                 .addOnSuccessListener(id -> lastRoute = "Đã gửi cho Data Layer; chưa có xác nhận đã hiển thị.")
-                .addOnFailureListener(e -> lastRoute = "Chưa gửi được qua Data Layer.");
-        }, () -> lastRoute = "Không truy cập được Data Layer.");
+                .addOnFailureListener(e -> { lastRoute = "Chưa gửi được qua Data Layer."; retry.run(); });
+        }, () -> { lastRoute = "Không truy cập được Data Layer."; retry.run(); });
     }
 }

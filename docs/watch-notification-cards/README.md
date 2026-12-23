@@ -24,5 +24,13 @@ Messenger tự tạo một cuộc gọi Telecom trên điện thoại. Đồng h
 | `CallStyle` từ foreground service chạy nền | Máy ảo từ chối: `ForegroundServiceStartNotAllowedException`. Chưa đo riêng trường hợp chạy nền trên Watch8 |
 | `CallStyle` kèm full-screen intent | Watch8 tự mở màn hình gọi của Wear Bridge. Hai cuộc gọi Messenger thật cho thấy màn hình Samsung vẫn nằm trên, nên không dùng |
 | Mở màn hình gọi trực tiếp | Watch8 chặn khi không có quyền hiện trên ứng dụng khác |
+| Dải tên phủ lên màn hình gọi | Đo trên Watch8 với cuộc gọi Messenger thật: dải tên nằm trên màn hình gọi của Samsung đến khi cúp máy, rồi mất sau khoảng 1 giây |
 
 Thẻ cuộc gọi vì vậy là thẻ thường: tên, ứng dụng, **Nhận**, **Từ chối**.
+
+### Dải tên trên màn gọi
+
+- Mặc định tắt. Cần quyền phủ lên ứng dụng khác. **Cài đặt** của Wear Bridge trên đồng hồ có dòng **Tên trên màn gọi** cho biết đang bật hay tắt.
+- Watch8 và máy ảo Wear OS 6 không có trang cài đặt để bật quyền này. Trang hệ thống mở ra chỉ báo không có quyền.
+- Tên không hiện khi đồng hồ đang khóa. Mở khóa lúc máy còn reo thì tên hiện, màn hình tắt hoặc khóa lại thì tên ẩn. Phần này đã đo trên máy ảo, chưa đo trên Watch8.
+- Thẻ, nút và dải tên giữ đến khi cuộc gọi kết thúc, tối đa 90 giây. Cuộc gọi đo được reo 38 giây, dài hơn hạn 30 giây trước đây. Giới hạn 90 giây chỉ dùng khi tín hiệu kết thúc bị mất.

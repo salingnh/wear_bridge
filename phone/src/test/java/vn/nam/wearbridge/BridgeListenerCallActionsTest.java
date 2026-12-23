@@ -12,6 +12,7 @@ import android.os.Looper;
 import android.os.UserHandle;
 import android.service.notification.StatusBarNotification;
 import com.google.android.gms.tasks.Tasks;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -25,6 +26,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ServiceController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadow.api.Shadow;
+import org.robolectric.util.ReflectionHelpers;
 import org.robolectric.shadows.ShadowNotificationListenerService;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -206,6 +208,26 @@ public final class BridgeListenerCallActionsTest {
         assertNull(packets.poll());
         shadowOf(Looper.getMainLooper()).idle();
         assertEquals(Packet.DECLINE, invoked.poll());
+    }
+
+    @Test public void buttonsWorkForALongRingButNotPastItsBound() throws Exception {
+        StatusBarNotification longRing = call(MESSENGER, MESSENGER, 50, 1);
+        Packet card = publish(longRing);
+        startedAgo(longRing, 60_000);
+        assertEquals(Packet.ACCEPTED, control(card.callToken, Packet.DECLINE));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(Packet.DECLINE, invoked.poll());
+
+        StatusBarNotification stale = call(MESSENGER, MESSENGER, 51, 1);
+        Packet expired = publish(stale);
+        startedAgo(stale, Packet.RING_TTL);
+        assertEquals(Packet.UNAVAILABLE, control(expired.callToken, Packet.ANSWER));
+        assertNull(invoked.poll());
+    }
+
+    private void startedAgo(StatusBarNotification sbn, long age) {
+        Map<String, ?> items = ReflectionHelpers.getField(listener, "items");
+        ReflectionHelpers.setField(items.get(sbn.getKey()), "callTime", System.currentTimeMillis() - age);
     }
 
     @Test public void changedStartTimeRejectsOldControlEvenWithReusedActions() throws Exception {

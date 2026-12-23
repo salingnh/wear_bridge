@@ -139,6 +139,11 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 2. Mở rộng thẻ để xem các tin gần đây. Tên người gửi chỉ hiện một lần cho các tin liền nhau, nhóm hiện tên nhóm. Chọn **Mở ứng dụng** rồi kiểm tin trước hiện cùng cuộc trò chuyện với tin mới. Gửi thêm tin từ một cuộc trò chuyện khác, kiểm hai luồng tách nhau trong cùng thẻ app. Kiểm mở ảnh và trả lời từ luồng mới nhất.
 3. Bật **Ưu tiên tin nhắn** trong Wear Bridge rồi thử tin mới sau khi bỏ thẻ cũ. Kiểm trạng thái Không làm phiền và số thẻ gốc chuyển tiếp trong Galaxy Wearable nếu thấy bản sao ngoài Wear Bridge.
 4. Gọi Messenger rồi cúp từ đầu gọi, kiểm thẻ cuộc gọi đứng riêng và tự gỡ.
+5. Để Messenger reo quá 30 giây rồi cúp. Kiểm thẻ và nút còn đến lúc cúp, rồi tự gỡ. Nếu mất tín hiệu kết thúc, thẻ tự gỡ chậm nhất 90 giây sau khi bắt đầu reo.
+6. Mở **Cài đặt** trong Wear Bridge trên đồng hồ, xem dòng **Tên trên màn gọi**. Watch8 không có trang để bật nên dòng này chỉ báo trạng thái.
+7. Khi quyền phủ đã được cấp, gọi lúc đồng hồ đang khóa. Kiểm tên không hiện khi khóa, hiện sau khi mở khóa, ẩn khi khóa lại và mất khi cúp.
+
+Kết quả ngày 23/12/2026: trên Watch8, dải tên nằm trên màn hình gọi của Samsung trong một cuộc gọi Messenger thật và mất khoảng 1 giây sau khi cúp. Mở khóa giữa cuộc gọi, khóa lại, reo quá 30 giây và mất tín hiệu kết thúc đã đạt trên máy ảo Wear OS 6 với cuộc gọi thử, chưa đo lại trên Watch8.
 
 Danh sách trên Watch8 chỉ giữ tối đa 40 tin gần đây, trong bộ nhớ và trong hạn hiển thị hiện có. Thẻ mang theo bản tóm tắt tối đa 8 tin còn hạn để mở lại sau khi Wear OS dừng tiến trình. Tin thiếu mã cuộc trò chuyện được giữ riêng.
 

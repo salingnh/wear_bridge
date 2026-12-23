@@ -1,16 +1,21 @@
 package vn.nam.wearbridge;
 
 import android.app.KeyguardManager;
+import android.app.Notification;
 import android.app.NotificationManager;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Looper;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
@@ -57,8 +62,103 @@ public final class CallBannerTest {
 
     @Test public void leavesWhenTheCallExpires() throws Exception {
         assertTrue(ring("Lan", time));
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(Packet.CALL_TTL));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(Packet.RING_TTL));
         assertFalse(CallBanner.visible());
+        assertFalse(CallBanner.waiting());
+    }
+
+    @Test public void staysWhileACallRingsLongerThanThirtySeconds() throws Exception {
+        assertTrue(ring("Lan", time));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(60));
+        assertTrue(CallBanner.visible());
+        Notification card = card();
+        long left = card.getTimeoutAfter();
+        assertTrue(left > 60_000 && left <= Packet.RING_TTL);
+        assertEquals(time + Packet.RING_TTL,
+                shadowOf(card.actions[0].actionIntent).getSavedIntent().getLongExtra("expires", 0));
+        show(new Packet("clear", "call", "", "", "", time + 1, null));
+        assertFalse(CallBanner.visible());
+        assertNull(card());
+    }
+
+    @Test public void appearsWhenTheWatchIsUnlockedDuringTheCall() throws Exception {
+        lock(true);
+        assertFalse(ring("Lan", time));
+        assertEquals(1, jobs().size());
+        send(Intent.ACTION_SCREEN_ON);
+        assertFalse(CallBanner.visible());
+        lock(false);
+        send(Intent.ACTION_USER_PRESENT);
+        assertTrue(CallBanner.visible());
+    }
+
+    @Test public void hidesTheNameWhenTheWatchLocksAgain() throws Exception {
+        assertTrue(ring("Lan", time));
+        // The screen goes off before the lock state changes.
+        send(Intent.ACTION_SCREEN_OFF);
+        assertFalse(CallBanner.visible());
+        lock(true);
+        send(Intent.ACTION_SCREEN_ON);
+        assertFalse(CallBanner.visible());
+        lock(false);
+        send(Intent.ACTION_USER_PRESENT);
+        assertTrue(CallBanner.visible());
+        lock(true);
+        send(Intent.ACTION_SCREEN_ON);
+        assertFalse(CallBanner.visible());
+    }
+
+    @Test public void staysAwayWhenTheCallerHungUpBeforeTheUnlock() throws Exception {
+        lock(true);
+        assertFalse(ring("Lan", time));
+        show(new Packet("clear", "call", "", "", "", time + 1, null));
+        assertFalse(CallBanner.waiting());
+        assertNull(card());
+        lock(false);
+        send(Intent.ACTION_USER_PRESENT);
+        assertFalse(CallBanner.visible());
+    }
+
+    @Test public void staysAwayAfterTheBoundWhenTheClearWasLost() throws Exception {
+        lock(true);
+        // Rang for all but the last moment of the bound; the timer itself can be late after sleep.
+        long started = System.currentTimeMillis() - Packet.RING_TTL + 200;
+        CallBanner.show(context, node + ":call", call("Lan", started));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(CallBanner.waiting());
+        Thread.sleep(250);
+        lock(false);
+        send(Intent.ACTION_USER_PRESENT);
+        assertFalse(CallBanner.visible());
+        assertFalse(CallBanner.waiting());
+    }
+
+    @Test public void jobRunsOnlyWhileACallWaits() throws Exception {
+        RingingJob service = Robolectric.setupService(RingingJob.class);
+        assertFalse(service.onStartJob(null));
+        lock(true);
+        ring("Lan", time);
+        assertTrue(service.onStartJob(null));
+        show(new Packet("clear", "call", "", "", "", time + 1, null));
+        assertFalse(service.onStartJob(null));
+    }
+
+    private void lock(boolean locked) {
+        shadowOf(context.getSystemService(KeyguardManager.class)).setIsDeviceLocked(locked);
+    }
+
+    private void send(String action) {
+        context.sendBroadcast(new Intent(action));
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private List<JobInfo> jobs() {
+        return context.getSystemService(JobScheduler.class).getAllPendingJobs();
+    }
+
+    private Notification card() {
+        return shadowOf(context.getSystemService(NotificationManager.class))
+                .getNotification(node + ":call", CallCard.CARD_ID);
     }
 
     @Test public void leavesWhenACallButtonIsPressed() throws Exception {

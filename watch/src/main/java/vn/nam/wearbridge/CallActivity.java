@@ -66,7 +66,7 @@ public final class CallActivity extends Activity {
     }
 
     static Notification activeCall(NotificationManager manager, String tag, long callTime, long now) {
-        if (tag == null || callTime <= 0 || now >= callTime + Packet.CALL_TTL) return null;
+        if (tag == null || callTime <= 0 || now >= callTime + Packet.RING_TTL) return null;
         for (StatusBarNotification entry : manager.getActiveNotifications()) {
             Notification notification = entry.getNotification();
             if (tag.equals(entry.getTag()) && notification.when == callTime && isRinging(entry, now)) {
@@ -79,7 +79,7 @@ public final class CallActivity extends Activity {
     static boolean isRinging(StatusBarNotification entry, long now) {
         Notification call = entry.getNotification();
         return entry.getId() == CallCard.CARD_ID && Notification.CATEGORY_CALL.equals(call.category)
-                && call.when > 0 && now < call.when + Packet.CALL_TTL;
+                && call.when > 0 && now < call.when + Packet.RING_TTL;
     }
 
     private void checkCall() {

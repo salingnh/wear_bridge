@@ -5,9 +5,12 @@ import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -24,6 +27,7 @@ import java.util.UUID;
 import org.json.JSONException;
 
 public final class WatchActivity extends Activity {
+    private static final String WEAR_SETTINGS = "com.google.android.apps.wearable.settings";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable updateCalls = this::renderCalls;
     private LinearLayout calls;
@@ -58,6 +62,7 @@ public final class WatchActivity extends Activity {
         priority.setChecked(WatchReceiver.priorityMessages(this));
         priority.setOnCheckedChangeListener((button, checked) -> WatchReceiver.setPriorityMessages(this, checked));
         box.addView(priority);
+        callerBanner(box);
         Ui.button(this, box, "Làm mới", this::refresh);
         Ui.text(this, box, "Gửi một tin giả từ Wear Bridge trên điện thoại để thử.", 13);
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
@@ -66,6 +71,24 @@ public final class WatchActivity extends Activity {
         }
         Ui.button(this, box, "Về thông báo", this::showNotifications);
         refresh();
+    }
+
+    private void callerBanner(LinearLayout box) {
+        boolean on = Settings.canDrawOverlays(this);
+        Intent page = overlayPage();
+        String state = on ? "Đang bật. Tên chỉ hiện khi đồng hồ đã mở khóa."
+                : page == null ? "Đang tắt. Đồng hồ này không có trang cài đặt để bật."
+                : "Đang tắt. Chạm để mở trang cấp quyền.";
+        if (page == null) Ui.text(this, box, "Tên trên màn gọi\n" + state, 14);
+        else WatchUi.row(this, box, "Tên trên màn gọi", state, () -> startActivity(page));
+    }
+
+    /** The system page that grants the caller banner, or null when this watch has none. */
+    private Intent overlayPage() {
+        Intent page = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", getPackageName(), null));
+        ComponentName target = page.resolveActivity(getPackageManager());
+        // The Wear OS settings app accepts this intent only to say that the permission is not available.
+        return target == null || WEAR_SETTINGS.equals(target.getPackageName()) ? null : page;
     }
 
     private void showNotifications() {

@@ -38,6 +38,15 @@ public final class PacketTest {
                 .withAvatar(avatar).encode(), NOW).avatar);
         assertNull(new Packet("msg", "ab", "Zalo", "Ánh", "", NOW, null).withAvatar(new byte[Packet.MAX_AVATAR + 1]).avatar);
     }
+    @Test public void lateClearStillEndsACardThatCanBeUp() throws Exception {
+        Packet clear = new Packet("clear", "call", "", "", "", NOW, null);
+        assertNotNull(Packet.decode(clear.encode(), NOW + Packet.RING_TTL - 1));
+        assertNull(Packet.decode(clear.encode(), NOW + Packet.RING_TTL));
+        Packet call = new Packet("call", "call", "Zalo", "Fixture", "", NOW, null);
+        assertNull(Packet.decode(call.encode(), NOW + Packet.CALL_TTL));
+        assertEquals(NOW + Packet.RING_TTL, call.ringsUntil());
+    }
+
     @Test public void staleCallAndFutureMessageAreIgnored() throws Exception {
         assertNull(Packet.decode(new Packet("call","ab","Zalo","","",NOW-30_000,null).encode(), NOW));
         assertNull(Packet.decode(new Packet("msg","ab","Zalo","","",NOW+20_000,null).encode(), NOW));

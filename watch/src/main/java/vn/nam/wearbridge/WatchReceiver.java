@@ -77,10 +77,10 @@ public final class WatchReceiver extends WearableListenerService {
                 last = p.jpeg == null ? "Đã nhận tin chữ." : "Đã nhận tin kèm ảnh.";
                 return;
             }
-            long remaining = p.expires() - System.currentTimeMillis();
+            long remaining = p.ringsUntil() - System.currentTimeMillis();
             if (remaining <= 0) return;
             CallCard.post(context, nm, id, source, p, remaining);
-            CallBanner.show(context, id, p, remaining);
+            CallBanner.show(context, id, p);
             last = "Đã nhận cuộc gọi.";
         } catch (IllegalArgumentException | SecurityException ignored) {
             last = "Wear OS từ chối đăng thông báo.";

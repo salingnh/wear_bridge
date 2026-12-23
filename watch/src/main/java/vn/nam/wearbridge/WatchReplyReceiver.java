@@ -37,7 +37,7 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
     static PendingIntent callAction(Context context, String node, Packet packet, String action) {
         Uri identity = Uri.fromParts("wearbridge", packet.callToken, null);
         Intent intent = new Intent(context, WatchReplyReceiver.class).setData(identity).setAction(action)
-                .putExtra("node", node).putExtra("expires", packet.expires())
+                .putExtra("node", node).putExtra("expires", packet.ringsUntil())
                 .putExtra("rpc", packet.requestResponse).putExtra(CARD, node + ":" + packet.id);
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE);
     }

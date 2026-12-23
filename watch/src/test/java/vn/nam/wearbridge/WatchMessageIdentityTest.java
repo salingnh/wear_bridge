@@ -120,7 +120,8 @@ public final class WatchMessageIdentityTest {
         assertEquals(time, open.getLongExtra("call_time", 0));
         String callTag = open.getData().getSchemeSpecificPart();
         assertNotNull(CallActivity.activeCall(manager, callTag, time, time));
-        assertNull(CallActivity.activeCall(manager, callTag, time, time + Packet.CALL_TTL));
+        assertNotNull(CallActivity.activeCall(manager, callTag, time, time + 60_000));
+        assertNull(CallActivity.activeCall(manager, callTag, time, time + Packet.RING_TTL));
         assertEquals(2, incoming.actions.length);
         assertEquals("Nhận", incoming.actions[0].title.toString());
         assertEquals("Từ chối", incoming.actions[1].title.toString());
