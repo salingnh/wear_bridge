@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+   <configuration>
+      <verify-metadata>true</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <!-- Only the libraries for the connection to the watch are pinned by their content. JitPack can build a version again. -->
+      <trusted-artifacts>
+         <trust group="^(?!com[.]github[.]MuntashirAkon|org[.]bouncycastle$|org[.]conscrypt$).*" regex="true"/>
+         <trust group="^org[.]bouncycastle$" name="^(?!bcprov-jdk15to18$).*" regex="true"/>
+         <trust group="^org[.]conscrypt$" name="^(?!conscrypt-android$).*" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="com.github.MuntashirAkon" name="libadb-android" version="3.1.1">
+         <artifact name="libadb-android-3.1.1.aar">
+            <sha256 value="e6fcb495a20a507ca4a125afc9c554e838a84b3a15fbcc29f7deafd0f88bbb58" origin="Downloaded on 23 December 2026"/>
+         </artifact>
+         <artifact name="libadb-android-3.1.1.module">
+            <sha256 value="0150c3f56caa73ea0c864df46e55db451acf20d3f98b331965159b1dce87837a" origin="Downloaded on 23 December 2026"/>
+         </artifact>
+         <artifact name="libadb-android-3.1.1.pom">
+            <sha256 value="0a12f1de3973888d5d54292ddb6299aa60c7906ade92c7cdea3a32d41973583d" origin="Downloaded on 23 December 2026"/>
+         </artifact>
+      </component>
+      <component group="com.github.MuntashirAkon.spake2-java" name="spake2-android" version="2.2.1">
+         <artifact name="spake2-android-2.2.1.aar">
+            <sha256 value="8798fb6c04b5d53a6307ed9481e9afe563227abd4e8b9e917c8514fa850071bb" origin="Downloaded on 23 December 2026"/>
+         </artifact>
+         <artifact name="spake2-android-2.2.1.module">
+            <sha256 value="92852fe3332f072c5440a20e0e2f85bf20d83b904bd86ccc4071707c840901d7" origin="Downloaded on 23 December 2026"/>
+         </artifact>
+         <artifact name="spake2-android-2.2.1.pom">
+            <sha256 value="7b01f048b5bf764542a81f6c8dcd93a9092bc40e0bf81cc1c8193f60c3a97f19" origin="Downloaded on 23 December 2026"/>
+         </artifact>
+      </component>
+      <component group="org.bouncycastle" name="bcprov-jdk15to18" version="1.87">
+         <artifact name="bcprov-jdk15to18-1.87.jar">
+            <sha256 value="0f1ae1e90adbdf1804f53c5bd3b5e43085ae367c0bd82f1035911a810d9e796d" origin="Downloaded on 23 December 2026"/>
+         </artifact>
+         <artifact name="bcprov-jdk15to18-1.87.pom">
+            <sha256 value="5ca1abcf34ffe10825332d10fbf466b1ce93ba0311ea9db952fdf26085e1601b" origin="Downloaded on 23 December 2026"/>
+         </artifact>
+      </component>
+      <component group="org.conscrypt" name="conscrypt-android" version="2.10.0">
+         <artifact name="conscrypt-android-2.10.0.aar">
+            <sha256 value="ac0f6c1b6ae6625603b8f68bb1dd5b9120115d97f2428e98679bf97c3e520551" origin="Downloaded on 23 December 2026"/>
+         </artifact>
+         <artifact name="conscrypt-android-2.10.0.module">
+            <sha256 value="54ffc8a24d0ab5ba9f19fec6b3962caa25e500392a5e6b9317aae7d821b85efb" origin="Downloaded on 23 December 2026"/>
+         </artifact>
+         <artifact name="conscrypt-android-2.10.0.pom">
+            <sha256 value="4acb2df768854c57f02ea5a8d064fcd965a1d4c4226526f9170d5b09fb72fe11" origin="Downloaded on 23 December 2026"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>

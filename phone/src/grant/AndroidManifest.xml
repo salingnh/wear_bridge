@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- For the direct connection to the watch in GrantActivity, and for nothing else. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- To see whether there is Wi-Fi, and to keep this connection on it. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- The build tools add these for libraries that name no target version. Nothing needs them. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" tools:ignore="ScopedStorage"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" tools:ignore="ScopedStorage"/>
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove"/>
+    <application>
+        <!-- Its own process, which ends with the screen and takes the key along. -->
+        <activity android:name=".GrantActivity" android:exported="false" android:process=":grant" android:label="Bật quyền từ điện thoại" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".LicencesActivity" android:exported="false" android:label="Giấy phép thư viện"/>
+    </application>
+</manifest>

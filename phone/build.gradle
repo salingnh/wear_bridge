@@ -1,4 +1,9 @@
 plugins { id 'com.android.application' }
+// One line in gradle.properties leaves the feature out of a build.
+def grant = Boolean.parseBoolean(project.property('overlayFromPhone'))
+if (grant) androidComponents.onVariants(androidComponents.selector().all()) {
+    it.sources.manifests.addStaticManifestFile('src/grant/AndroidManifest.xml')
+}
 android {
     namespace 'vn.nam.wearbridge'
     compileSdk 36
@@ -12,6 +17,17 @@ android {
     }
     sourceSets.main.java.srcDir rootProject.file('common/src')
     sourceSets.main.res.srcDir rootProject.file('common/res')
+    if (grant) {
+        sourceSets.main.java.srcDir 'src/grant/java'
+        sourceSets.main.assets.srcDir 'src/grant/assets'
+        sourceSets.test.java.srcDir 'src/grant/test'
+        // No phone with Android 11 or later runs only 32-bit x86. x86_64 is for emulators and Chromebooks.
+        defaultConfig.ndk.abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        // Unused Java resources of BouncyCastle, among them 1.4 MB of tables for post-quantum signatures.
+        packaging.resources.excludes += ['org/bouncycastle/**', 'META-INF/versions/9/OSGI-INF/**']
+    } else {
+        sourceSets.main.java.srcDir 'src/noGrant/java'
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -22,10 +38,20 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (grant) proguardFiles 'src/grant/proguard.pro'
         }
     }
 }
 dependencies { implementation 'com.google.android.gms:play-services-wearable:20.0.1' }
+// Robolectric brings the desktop build of Conscrypt with the same classes.
+configurations.matching { it.name ==~ /.*UnitTestRuntimeClasspath/ }.configureEach { exclude group: 'org.conscrypt', module: 'conscrypt-android' }
+if (grant) dependencies {
+    // The licences and the duties they bring are in src/grant/assets/licences.txt.
+    implementation 'com.github.MuntashirAkon:libadb-android:3.1.1'
+    implementation 'com.github.MuntashirAkon.spake2-java:spake2-android:2.2.1'
+    implementation 'org.bouncycastle:bcprov-jdk15to18:1.87'
+    implementation 'org.conscrypt:conscrypt-android:2.10.0'
+}
 dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20250107'

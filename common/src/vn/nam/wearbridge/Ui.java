@@ -33,8 +33,10 @@ final class Ui {
         a.getWindow().setDecorFitsSystemWindows(false);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            view.setPadding(safe.left, safe.top, safe.right, 0);
-            scroller.setPadding(0, 0, 0, safe.bottom);
+            // The page gets shorter above a keyboard, which makes it scroll to the field in use.
+            int keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            view.setPadding(safe.left, safe.top, safe.right, keyboard);
+            scroller.setPadding(0, 0, 0, keyboard > 0 ? 0 : safe.bottom);
             return insets;
         });
         a.setContentView(root);

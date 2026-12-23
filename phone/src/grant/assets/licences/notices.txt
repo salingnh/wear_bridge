@@ -1,0 +1,63 @@
+Wear Bridge uses the libraries below for one feature, "Bật quyền từ điện thoại". Each belongs to its authors and comes under its own licence. The authors give no warranty and do not endorse Wear Bridge.
+
+## spake2-java 2.2.1 (with spake2-c)
+
+Copyright (C) 2021 Muntashir Al-Islam. Used under the GNU Lesser General Public License, version 3, which adds to the GNU General Public License, version 3. Both texts are below.
+
+Wear Bridge uses this library unchanged, as Java classes and as the separate shared library libspake2.so. You may change it, put your version in place of ours and use it with Wear Bridge. You may reverse engineer Wear Bridge to debug such changes. No term of Wear Bridge limits this.
+
+Source of the library: https://github.com/MuntashirAkon/spake2-java/tree/7615ddd680b990e14513ebb66eac4cb0dbf82464 and https://github.com/MuntashirAkon/spake2-c/tree/0d15933e5ba3e662cb01245a7ac0dc9fca3eac31
+
+The source and build files of Wear Bridge, to build it with your version, are public on GitHub in the repository "wear_bridge".
+
+Parts of the library: sha512.c, Copyright (C) 2007-2015 Free Software Foundation, Inc., from the GNU C Library, under the GNU Lesser General Public License 2.1 or later, used here under version 3. spake2.c and ed25519, Copyright (c) 2020 Google Inc., Copyright (c) 2021 Muntashir Al-Islam, under the ISC licence below. curve25519, Copyright (c) 2015-2020 the fiat-crypto authors, under the MIT licence below.
+
+## libadb-android 3.1.1
+
+Copyright (C) 2021 Muntashir Al-Islam. Offered under the GNU General Public License 3.0 or later, or the Apache License 2.0. Used under the Apache License 2.0, unchanged. Source: https://github.com/MuntashirAkon/libadb-android/tree/c849886ebc6d48e7b46d967e78a6bb65c90c3b74
+
+Parts of it: Copyright 2013 Cameron Gutman and Copyright 2020 Sam Palmer, under the BSD licence below. Copyright 2013 Google Inc., under the MIT licence below. Copyright 2020 南宫雪珊.
+
+## Conscrypt 2.10.0 (with BoringSSL)
+
+Copyright 2016 The Android Open Source Project. Under the Apache License 2.0. Source: https://github.com/google/conscrypt
+
+This product contains a modified portion of Netty, a configurable network stack in Java, under the Apache License 2.0: http://netty.io/
+
+This product contains a modified portion of Apache Harmony, modular Java runtime, under the Apache License 2.0: https://harmony.apache.org/
+
+It includes BoringSSL, under the Apache License 2.0, with parts by the fiat-crypto authors under the MIT licence below: https://boringssl.googlesource.com/boringssl/. It also includes a list of blocked certificates, Copyright 2015 The Chromium Authors, under the BSD licence below.
+
+## Bouncy Castle 1.87
+
+Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org). Under the MIT licence below.
+
+## Google Play services
+
+Wear Bridge also uses the Wear OS library of Google Play services, under the Android Software Development Kit License: https://developer.android.com/studio/terms.html
+
+## MIT licence
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## BSD licence with 3 clauses
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## ISC licence
+
+Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

@@ -126,9 +126,9 @@ public final class PhoneScreensTest {
 
     @Test public void thePrivacyPageSaysTheSameAsTheApp() throws Exception {
         String page = new String(Files.readAllBytes(Paths.get("../docs/privacy/index.html")), "UTF-8");
-        for (String[] part : PrivacyActivity.POLICY) for (String text : part) assertTrue(text, page.contains(">" + text + "<"));
+        for (String[] part : PrivacyActivity.policy()) for (String text : part) assertTrue(text, page.contains(">" + text + "<"));
         Activity policy = Robolectric.buildActivity(PrivacyActivity.class).setup().get();
-        assertNotNull(shown(policy, PrivacyActivity.POLICY[0][1]));
+        assertNotNull(shown(policy, PrivacyActivity.policy().get(0)[1]));
     }
 
     private static Activity consent() {

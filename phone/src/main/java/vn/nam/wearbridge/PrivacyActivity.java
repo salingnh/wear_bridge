@@ -6,11 +6,15 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.LinearLayout;
+import java.util.ArrayList;
+import java.util.List;
 
 /** The privacy policy. docs/privacy/index.html holds the same text, and a test compares the two. */
 public final class PrivacyActivity extends Activity {
+    /** The place of the part about the caller's name. */
+    private static final int CALLER_NAME = 3;
     /** A heading, then its paragraphs. */
-    static final String[][] POLICY = {
+    private static final String[][] POLICY = {
             {"Phạm vi",
                     "Chính sách này áp dụng cho Wear Bridge trên điện thoại Android và đồng hồ Wear OS. Wear Bridge chuyển thông báo của các ứng dụng bạn bật sang đồng hồ, và chuyển câu trả lời hoặc thao tác cuộc gọi của bạn về điện thoại."},
             {"Dữ liệu được đọc",
@@ -33,16 +37,24 @@ public final class PrivacyActivity extends Activity {
                     "Bạn có thể tắt từng ứng dụng trong Wear Bridge, thu hồi quyền đọc thông báo trên điện thoại, tắt thông báo của Wear Bridge trên đồng hồ, và xóa dữ liệu hoặc gỡ Wear Bridge trên từng thiết bị."},
     };
 
+    /** With the part about switching the permission on from the phone, when this build can do that. */
+    static List<String[]> policy() {
+        List<String[]> policy = new ArrayList<>(List.of(POLICY));
+        if (OverlayGrant.AVAILABLE) policy.add(CALLER_NAME + 1, OverlayGrant.privacy());
+        return policy;
+    }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         LinearLayout box = PhoneUi.screen(this, "Quyền riêng tư");
-        for (String[] part : POLICY) {
+        for (String[] part : policy()) {
             PhoneUi.section(this, box, part[0]);
             for (int i = 1; i < part.length; i++) PhoneUi.paragraph(this, box, part[i]);
         }
         String url = getString(R.string.privacy_url);
         if (!url.isEmpty()) PhoneUi.secondary(this, box, "Mở bản trên web", () -> open(url));
         PhoneUi.link(this, box, "Đọc lại giải thích quyền đọc thông báo", () -> startActivity(new Intent(this, ConsentActivity.class)));
+        OverlayGrant.licences(this, box);
     }
 
     private void open(String url) {

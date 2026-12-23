@@ -29,9 +29,17 @@ APK điện thoại nằm tại `phone/build/outputs/apk/debug/phone-debug.apk`.
 
 ### Số phiên bản và gói cho Google Play
 
-`versionCode` được đặt một chỗ trong `build.gradle` theo dạng `<bản phát hành><lần build><thiết bị>`. Bản phát hành là số sau `rc`, lần build từ 0 đến 9, thiết bị là 1 cho điện thoại và 2 cho đồng hồ. Bản rc.30 lần build 0 có mã 3001 cho điện thoại và 3002 cho đồng hồ. Mỗi lần tải lên Google Play cần mã cao hơn lần trước, nên tăng lần build khi sửa cùng một bản. Android không cho cài đè bản có mã thấp hơn. Để quay về rc.29, cần gỡ app và cấp lại quyền.
+`versionCode` được đặt một chỗ trong `build.gradle` theo dạng `<bản phát hành><lần build><thiết bị>`. Bản phát hành là số sau `rc`, lần build từ 0 đến 9, thiết bị là 1 cho điện thoại và 2 cho đồng hồ. Bản rc.31 lần build 0 có mã 3101 cho điện thoại và 3102 cho đồng hồ. Mỗi lần tải lên Google Play cần mã cao hơn lần trước, nên tăng lần build khi sửa cùng một bản. Android không cho cài đè bản có mã thấp hơn. Để quay về rc.30, cần gỡ app và cấp lại quyền.
 
 `./gradlew bundleRelease` tạo hai gói AAB chưa ký. Lệnh báo lỗi khi `privacyPolicyUrl` trong `gradle.properties` để trống. Địa chỉ này là nơi đăng `docs/privacy/index.html`. Phần tiếng Việt của trang phải giống màn **Quyền riêng tư** trong app điện thoại, và có kiểm thử so hai nội dung. Trước khi đăng, thay `[DEVELOPER]` và `[EMAIL]`.
+
+### Bật quyền phủ từ điện thoại
+
+Trong **Tên người gọi trên đồng hồ → Quyền phủ**, điện thoại bật quyền hiển thị trên ứng dụng khác cho Wear Bridge trên đồng hồ qua Gỡ lỗi không dây. Mã nằm ở `phone/src/grant`. Trên đồng hồ, tính năng chỉ chạy bốn lệnh cố định trong `WatchGrant.Command`, và chỉ sau khi người dùng nhập mã rồi bấm nút.
+
+Đặt `overlayFromPhone=false` trong `gradle.properties` để bỏ tính năng cùng thư viện, mã máy, hai quyền mạng, các màn và phần chính sách trong app. Khi phát hành bản như vậy, xóa thêm phần giữa hai ghi chú `overlayFromPhone` ở cả hai ngôn ngữ trong `docs/privacy/index.html`.
+
+Tính năng dùng libadb-android (Apache-2.0), spake2-java (LGPL-3.0), Conscrypt (Apache-2.0) và Bouncy Castle (MIT). Hai thư viện đầu lấy từ JitPack. `gradle/verification-metadata.xml` ghim cả bốn bằng SHA-256, nên khi đổi phiên bản phải cập nhật tệp này. Ghi chú bản quyền nằm ở `phone/src/grant/assets/licences` và hiện trong app ở **Giấy phép thư viện**.
 
 Các bước ghép thiết bị, cấp quyền, thử dữ liệu giả, thử từng nguồn và ghi kết quả nằm trong [KIEM-THU.md](KIEM-THU.md).
 
@@ -49,6 +57,6 @@ Thẻ Wear Bridge trên Watch8 dùng hai nút thông báo Android. Thử cử ch
 
 ## Phạm vi dữ liệu
 
-Lần đầu, nguồn thông báo thật đều tắt và bật chế độ chỉ chẩn đoán. App đọc dữ liệu Android cấp qua thông báo, không yêu cầu danh bạ hay quyền đọc kho lưu trữ của ứng dụng khác. Chẩn đoán hiển thị nguồn và cờ nhận diện, không ghi tên hay nội dung tin. Mỗi lần chuyển chủ động yêu cầu đúng một đồng hồ tương thích ở gần. Google Play services điều phối giao thông Data Layer. Thẻ cuộc gọi tự gỡ khi cuộc gọi kết thúc, chậm nhất sau 90 giây, thông báo tin nhắn trong 5 phút. Lịch sử thông báo trên thiết bị vẫn theo cấu hình Android. Khi có thao tác nhận hoặc từ chối, điện thoại chỉ thực thi yêu cầu hợp lệ cho cuộc gọi tương ứng còn reo. [Android NotificationListenerService](https://developer.android.com/reference/android/service/notification/NotificationListenerService)
+Lần đầu, nguồn thông báo thật đều tắt và bật chế độ chỉ chẩn đoán. App đọc dữ liệu Android cấp qua thông báo. Quyền mạng của app điện thoại chỉ dùng cho màn **Bật quyền từ điện thoại**. App không yêu cầu danh bạ hay quyền đọc kho lưu trữ của ứng dụng khác. Chẩn đoán hiển thị nguồn và cờ nhận diện, không ghi tên hay nội dung tin. Mỗi lần chuyển chủ động yêu cầu đúng một đồng hồ tương thích ở gần. Google Play services điều phối giao thông Data Layer. Thẻ cuộc gọi tự gỡ khi cuộc gọi kết thúc, chậm nhất sau 90 giây, thông báo tin nhắn trong 5 phút. Lịch sử thông báo trên thiết bị vẫn theo cấu hình Android. Khi có thao tác nhận hoặc từ chối, điện thoại chỉ thực thi yêu cầu hợp lệ cho cuộc gọi tương ứng còn reo. [Android NotificationListenerService](https://developer.android.com/reference/android/service/notification/NotificationListenerService)
 
 Nền tảng ban đầu là ZIP Wear Bridge 0.1 do người dùng cung cấp. Các mô-đun điện thoại và đồng hồ dùng cách khai báo listener và tìm capability theo [mẫu DataLayer chính thức trên GitHub](https://github.com/android/wear-os-samples/tree/main/DataLayer).

@@ -39,12 +39,21 @@ public final class CallerGuideActivity extends Activity {
         PhoneUi.paragraph(this, first, "**Vì sao có cảnh báo?** Đồng hồ dùng chung một cảnh báo cho mọi dịch vụ trợ năng, kể cả dịch vụ "
                 + "không đọc gì. Dịch vụ của Wear Bridge chỉ hiện tên. Nó không yêu cầu nội dung màn hình hay thao tác của bạn.");
 
-        PhoneUi.section(this, box, "Cách 2: Quyền phủ, có thể cần chạy lệnh");
+        PhoneUi.section(this, box, OverlayGrant.AVAILABLE ? "Cách 2: Quyền phủ, bật từ điện thoại" : "Cách 2: Quyền phủ, có thể cần chạy lệnh");
         LinearLayout second = card(box);
         PhoneUi.paragraph(this, second, "Trên đồng hồ, mở **Cài đặt → Tên trên màn gọi → Quyền phủ**. Nếu đồng hồ có trang cấp quyền, "
                 + "Wear Bridge sẽ mở trang đó.");
-        PhoneUi.paragraph(this, second, "**Galaxy Watch8 không có trang này.** Cách nâng cao là chạy một lệnh ADB, từ máy tính hoặc từ điện thoại. "
-                + "Cả hai đều cần bật **Tùy chọn nhà phát triển** rồi **Gỡ lỗi không dây** trên đồng hồ.");
+        if (OverlayGrant.AVAILABLE) {
+            PhoneUi.paragraph(this, second, "**Galaxy Watch8 không có trang này.** Wear Bridge trên điện thoại bật giúp bạn qua Wi-Fi. "
+                    + "Bạn bật **Gỡ lỗi không dây** trên đồng hồ và nhập mã 6 chữ số, không phải gõ lệnh.");
+            PhoneUi.primary(this, second, "Bật quyền từ điện thoại", () -> OverlayGrant.open(this));
+            PhoneUi.section(this, box, "Nếu không bật được: chạy lệnh");
+            PhoneUi.paragraph(this, box, "Cách cuối cùng là tự chạy một lệnh ADB, từ máy tính hoặc từ một ứng dụng khác trên điện thoại. "
+                    + "Cả hai đều cần bật **Gỡ lỗi không dây** trên đồng hồ.");
+        } else {
+            PhoneUi.paragraph(this, second, "**Galaxy Watch8 không có trang này.** Cách nâng cao là chạy một lệnh ADB, từ máy tính hoặc từ điện thoại. "
+                    + "Cả hai đều cần bật **Tùy chọn nhà phát triển** rồi **Gỡ lỗi không dây** trên đồng hồ.");
+        }
 
         PhoneUi.section(this, box, "Chạy lệnh từ máy tính");
         LinearLayout computer = card(box);
@@ -55,8 +64,7 @@ public final class CallerGuideActivity extends Activity {
 
         PhoneUi.section(this, box, "Chạy lệnh từ điện thoại");
         LinearLayout phone = card(box);
-        PhoneUi.paragraph(this, phone, "Cần một ứng dụng kết nối được với đồng hồ qua Gỡ lỗi không dây và chạy được lệnh ADB shell. "
-                + "Wear Bridge không làm việc này.");
+        PhoneUi.paragraph(this, phone, "Cần một ứng dụng kết nối được với đồng hồ qua Gỡ lỗi không dây và chạy được lệnh ADB shell.");
         steps(phone, "Kết nối điện thoại và đồng hồ vào cùng một mạng Wi-Fi.",
                 "Trên đồng hồ, mở **Gỡ lỗi không dây** và chọn **Ghép nối thiết bị mới**.",
                 "Trong ứng dụng đó, ghép nối bằng địa chỉ và mã 6 chữ số đang hiện trên đồng hồ.",
