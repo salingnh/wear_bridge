@@ -263,6 +263,10 @@ public final class CapSettingsTest {
         settle();
         assertEquals(1, sent.size());
         assertNotNull(PhoneScreensTest.shown(screen, "Chưa chuyển được lựa chọn cho đồng hồ. Mở lại màn này để thử lại."));
+        // Nothing is on its way, whatever the watch says.
+        ((PhoneActivity) screen).look.refresh(PhoneStatus.Watch.NEARBY);
+        assertNull(PhoneScreensTest.shown(screen, "Đang gửi xuống đồng hồ…"));
+        assertNotNull(PhoneScreensTest.shown(screen, "Chưa chuyển được lựa chọn cho đồng hồ. Mở lại màn này để thử lại."));
         sent = record(true);
         open();
         assertEquals(1, sent.size());

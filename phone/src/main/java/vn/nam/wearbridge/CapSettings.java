@@ -64,7 +64,7 @@ final class CapSettings {
     /** The last look that a watch said it has installed. */
     private String confirmed;
     private long chosen;
-    private boolean unsent, sliding;
+    private boolean unsent, sliding, lost;
 
     CapSettings(Activity activity, LinearLayout box) {
         this.activity = activity;
@@ -218,6 +218,7 @@ final class CapSettings {
             kit.save(activity, blend);
             chosen = SystemClock.elapsedRealtime();
             sendSoon();
+            lost = false;
             PhoneUi.set(status, "");
             render();
             say(PhoneStatus.Watch.CHECKING, false);
@@ -253,7 +254,8 @@ final class CapSettings {
     }
 
     private void say(PhoneStatus.Watch watch, boolean installed) {
-        String text = installed ? "Đã cài trên đồng hồ." : watch == PhoneStatus.Watch.NONE ? "Sẽ cài khi đồng hồ kết nối lại."
+        String text = installed ? "Đã cài trên đồng hồ."
+                : lost ? "Chưa chuyển được lựa chọn cho đồng hồ. Mở lại màn này để thử lại." : watch == PhoneStatus.Watch.NONE ? "Sẽ cài khi đồng hồ kết nối lại."
                 : SystemClock.elapsedRealtime() - chosen < PATIENCE ? "Đang gửi xuống đồng hồ…"
                 : "Đồng hồ chưa báo đã cài. Kiểm tra kết nối và bản Wear Bridge trên đồng hồ (cần rc.32 trở lên).";
         if (!text.contentEquals(arrival.getText())) PhoneUi.set(arrival, text);
@@ -268,10 +270,11 @@ final class CapSettings {
     void sendNow() {
         handler.removeCallbacks(send);
         if (!unsent) return;
-        unsent = false;
+        unsent = lost = false;
         CapSync.send(activity, kit, () -> {
-            unsent = true;
-            PhoneUi.set(status, "Chưa chuyển được lựa chọn cho đồng hồ. Mở lại màn này để thử lại.");
+            unsent = lost = true;
+            PhoneUi.set(status, "");
+            say(PhoneStatus.Watch.CHECKING, false);
         });
     }
 
