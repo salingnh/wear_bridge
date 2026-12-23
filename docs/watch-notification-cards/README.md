@@ -55,7 +55,10 @@ Thẻ cuộc gọi vì vậy là thẻ thường: tên, ứng dụng, **Nhận**
 - Quyền phủ nằm dưới màn hình khóa nên không cần kiểm khóa định kỳ. Trợ năng nằm trên màn hình khóa, nên Wear Bridge kiểm khóa mỗi 250 ms khi đang reo.
 - Hai dải đều đục hoàn toàn. Android chỉ cho cửa sổ phủ đục 80% nếu cửa sổ đó để chạm xuyên qua, nên dải của Quyền phủ tự nhận các chạm trên chính nó. Khi đang reo, chạm hoặc vuốt bắt đầu trên dải này không tới màn hình cuộc gọi. Phần bên dưới dải vẫn nhận chạm. Dải của Trợ năng để chạm xuyên qua.
 - Dịch vụ trợ năng không nhận sự kiện và không đọc nội dung màn hình.
-- Dải phủ 42% chiều cao phía trên, sát viền. Con số nằm ở `CallerCap.COVER`.
+- Dải phủ 42% chiều cao phía trên, sát viền. Độ cao và nền đổi được trên điện thoại, từ 36% đến 46% theo bước 2%. Các con số nằm ở `CapStyle`. 36% là mức thấp nhất còn đủ hai dòng tên ở cỡ chữ 1.3 trên màn 192 dp. 42% đã chạy với cuộc gọi thật trên Watch8. Vị trí nút của Samsung chưa được đo, nên mức cao nhất chỉ thêm 4%.
+- Bảy nền nằm ở `CapTheme`, điện thoại và đồng hồ dùng chung mã vẽ. Kiểm thử đo độ tương phản của chữ với điểm sáng nhất phía sau, tối thiểu 4,5:1. Nền **Theo ứng dụng** dùng màu tự chọn, không dùng logo. Nền **Ảnh người gọi** dùng ảnh đại diện vốn đã đi kèm thẻ gọi. Thiếu màu hoặc thiếu ảnh thì dùng nền mặc định.
+- Lựa chọn đi bằng một `DataItem` ở `/wear-bridge/cap-style`, nên vẫn đến sau khi đồng hồ kết nối lại. Đồng hồ lưu bản cuối và dùng từ cuộc gọi kế tiếp, tên đang hiện không đổi giữa chừng. Giá trị lạ hoặc ngoài khoảng được thay bằng mặc định.
+- **Xem thử trên đồng hồ** gửi yêu cầu tới `/wear-bridge/cap-try` và hiện tên mẫu trong 5 giây, theo cùng quy tắc với cuộc gọi thật. Cuộc gọi do Wear Bridge chuyển đến thay tên mẫu ngay. Cuộc gọi mà Wear Bridge không chuyển, ví dụ từ nguồn đang tắt, không kết thúc được tên mẫu trước 5 giây.
 - Watch8 và máy ảo Wear OS 6 không có trang cài đặt để bật Quyền phủ. Trang hệ thống mở ra chỉ báo không có quyền. Trợ năng bật được trên đồng hồ.
 - Tên không hiện khi đồng hồ đang khóa. Mở khóa lúc máy còn reo thì tên hiện, màn hình tắt hoặc khóa lại thì tên ẩn. Phần này đã đo trên máy ảo, chưa đo trên Watch8.
 - Thẻ, nút và dải tên giữ đến khi cuộc gọi kết thúc, tối đa 90 giây. Cuộc gọi đo được reo 38 giây, dài hơn hạn 30 giây trước đây. Giới hạn 90 giây chỉ dùng khi tín hiệu kết thúc bị mất.

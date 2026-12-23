@@ -200,6 +200,9 @@ Khung đầu màn chính chỉ nêu việc đầu tiên cần xử lý, kèm m�
 6. Mở **Cài đặt → Tên trên màn gọi** trong Wear Bridge trên đồng hồ. Kiểm hai cách **Quyền phủ** và **Trợ năng** đều có trạng thái và chỉ một cách ghi **Đang dùng**. Chọn **Trợ năng → Mở Trợ năng**, kiểm màn giải thích hiện trước và chỉ **Đồng ý** mới mở cài đặt. Với **Quyền phủ**, Watch8 không có trang để bật, lệnh ADB nằm trên điện thoại ở mục **Tên người gọi trên đồng hồ**.
 7. Gọi thử với từng cách, rồi khi cấp cả hai. Kiểm chỉ có một dải tên, dải sát viền trên và không che nút **Nhận**, **Từ chối** của Samsung. Hai cách phải đục như nhau, không thấy dãy số phía sau. Chạm lên dải không mở gì, chạm hai nút bên dưới vẫn nhận.
 8. Khi một cách đã bật, gọi lúc đồng hồ đang khóa. Kiểm tên không hiện khi khóa, hiện sau khi mở khóa, ẩn khi khóa lại và mất khi cúp.
+9. Trên S24, mở **Tên người gọi trên đồng hồ → Giao diện băng tên**. Đổi độ cao và từng nền, kiểm hình mẫu đổi ngay. Bấm **Xem thử trên đồng hồ** khi đồng hồ mở khóa, kiểm tên mẫu hiện khoảng 5 giây và không có thẻ mới. Thử lại khi đồng hồ khóa, khi tắt màn hình và khi chưa cấp cách nào, kiểm điện thoại nêu đúng lý do.
+10. Bấm **Xem thử** rồi gọi vào ngay. Kiểm tên thật thay tên mẫu. Gọi thử với mức 46%, kiểm dải tên không che nút của Samsung. Nếu che, ghi lại mức cao nhất còn dùng được.
+11. Tắt Bluetooth và Wi-Fi của đồng hồ, đổi nền trên S24, bật kết nối lại rồi gọi thử. Kiểm cuộc gọi dùng nền mới. Tắt kết nối của S24, mở lại Wear Bridge trên đồng hồ, kiểm lựa chọn vẫn còn.
 
 Kết quả ngày 23/12/2026: trên Watch8, dải tên nằm trên màn hình gọi của Samsung trong một cuộc gọi Messenger thật và mất khoảng 1 giây sau khi cúp. Mở khóa giữa cuộc gọi, khóa lại, reo quá 30 giây và mất tín hiệu kết thúc đã đạt trên máy ảo Wear OS 6 với cuộc gọi thử, chưa đo lại trên Watch8.
 
