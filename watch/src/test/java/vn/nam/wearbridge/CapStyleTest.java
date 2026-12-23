@@ -1,0 +1,100 @@
+package vn.nam.wearbridge;
+
+import android.app.KeyguardManager;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Looper;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.wearable.DataItem;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowSettings;
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, manifest = Config.NONE)
+public final class CapStyleTest {
+    private final Context context = RuntimeEnvironment.getApplication();
+    private final SharedPreferences store = WatchReceiver.settings(context);
+
+    @Test public void everyChoiceSurvivesTheWayToTheWatch() {
+        for (CapTheme theme : CapTheme.values()) for (int cover = CapStyle.LOWEST; cover <= CapStyle.HIGHEST; cover += CapStyle.STEP) {
+            CapStyle style = new CapStyle(cover, theme);
+            WatchReceiver.keepStyle(context, item("node", CapStyle.PATH, style.encode()));
+            assertEquals(style, CapStyle.load(store));
+        }
+    }
+
+    @Test public void unknownOrDamagedPartsBecomeTheDefault() {
+        assertEquals(new CapStyle(CapStyle.STANDARD, CapTheme.OCEAN), decode("{\"cover\":47,\"theme\":\"ocean\"}"));
+        assertEquals(new CapStyle(CapStyle.STANDARD, CapTheme.OCEAN), decode("{\"cover\":35,\"theme\":\"ocean\"}"));
+        assertEquals(new CapStyle(CapStyle.STANDARD, CapTheme.OCEAN), decode("{\"cover\":\"40\",\"theme\":\"ocean\"}"));
+        assertEquals(new CapStyle(CapStyle.STANDARD, CapTheme.OCEAN), decode("{\"cover\":40.5,\"theme\":\"ocean\"}"));
+        assertEquals(new CapStyle(40, CapStyle.DEFAULT.theme()), decode("{\"cover\":40,\"theme\":\"from-rc-99\"}"));
+        assertEquals(new CapStyle(40, CapTheme.RIM), decode("{\"cover\":40,\"theme\":\"rim\",\"later\":[1]}"));
+        for (String bad : new String[]{"", "{", "[]", "null", "{}", "{\"cover\":null,\"theme\":7}", "x".repeat(100_000)}) {
+            assertEquals(CapStyle.DEFAULT, decode(bad));
+        }
+        assertEquals(CapStyle.DEFAULT, CapStyle.decode(null));
+        assertEquals(CapStyle.DEFAULT, CapStyle.decode(new byte[]{(byte) 0xff, 0, (byte) 0xfe}));
+        assertEquals(CapStyle.DEFAULT, CapStyle.load(store));
+        store.edit().putInt("cap_style", 3).commit();
+        assertEquals(CapStyle.DEFAULT, CapStyle.load(store));
+    }
+
+    @Test public void onlyTheRightItemOfAKnownNodeIsKept() {
+        WatchReceiver.setPriorityMessages(context, true);
+        byte[] ocean = new CapStyle(40, CapTheme.OCEAN).encode();
+        WatchReceiver.keepStyle(context, item("", CapStyle.PATH, ocean));
+        WatchReceiver.keepStyle(context, item("node", CapStyle.PATH + "/other", ocean));
+        assertFalse(CapStyle.saved(store));
+        WatchReceiver.keepStyle(context, item("node", CapStyle.PATH, ocean));
+        assertEquals(CapTheme.OCEAN, CapStyle.load(store).theme());
+        assertTrue(WatchReceiver.priorityMessages(context));
+    }
+
+    @Test public void theWatchAnswersATryAndNothingElse() {
+        WatchReceiver receiver = Robolectric.setupService(WatchReceiver.class);
+        shadowOf(context.getSystemService(NotificationManager.class)).setNotificationsEnabled(true);
+        assertNull(receiver.onRequest("node", "/wear-bridge/other", new byte[0]));
+        ShadowSettings.setCanDrawOverlays(false);
+        assertEquals(CapStyle.NO_GRANT, answer(receiver, CapStyle.DEFAULT.encode()));
+        ShadowSettings.setCanDrawOverlays(true);
+        shadowOf(context.getSystemService(KeyguardManager.class)).setIsDeviceLocked(true);
+        assertEquals(CapStyle.LOCKED, answer(receiver, CapStyle.DEFAULT.encode()));
+        shadowOf(context.getSystemService(KeyguardManager.class)).setIsDeviceLocked(false);
+        assertEquals(CapStyle.SHOWN, answer(receiver, "damaged".getBytes(StandardCharsets.UTF_8)));
+        CallBanner.endTryOut();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(CallBanner.visible());
+    }
+
+    private static String answer(WatchReceiver receiver, byte[] data) {
+        Task<byte[]> task = receiver.onRequest("node", CapStyle.TRY_PATH, data);
+        shadowOf(Looper.getMainLooper()).idle();
+        return new String(task.getResult(), StandardCharsets.UTF_8);
+    }
+
+    private static CapStyle decode(String json) {
+        return CapStyle.decode(json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static DataItem item(String node, String path, byte[] data) {
+        Uri uri = new Uri.Builder().scheme("wear").authority(node).path(path).build();
+        return (DataItem) Proxy.newProxyInstance(DataItem.class.getClassLoader(), new Class<?>[]{DataItem.class},
+                (proxy, method, arguments) -> switch (method.getName()) {
+                    case "getUri" -> uri;
+                    case "getData" -> data;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+}

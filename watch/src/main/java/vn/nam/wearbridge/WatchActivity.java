@@ -161,6 +161,7 @@ public final class WatchActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        WatchReceiver.refreshStyle(this);
         if (settings) showSettings();
         else showNotifications();
     }

@@ -2,9 +2,16 @@ package vn.nam.wearbridge;
 
 import android.app.*;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.TaskCompletionSource;
 import com.google.android.gms.wearable.*;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -47,6 +54,36 @@ public final class WatchReceiver extends WearableListenerService {
         nm.createNotificationChannels(List.of(calls, messages, replies, priority));
         if (previous != null) nm.deleteNotificationChannel(CALL_V1);
     }
+    /** The phone's choice of how the name looks. It also arrives here after the watch was away. */
+    @Override public void onDataChanged(DataEventBuffer events) {
+        for (DataEvent event : events) if (event.getType() == DataEvent.TYPE_CHANGED) keepStyle(this, event.getDataItem());
+    }
+
+    static void keepStyle(Context context, DataItem item) {
+        String node = item.getUri().getHost();
+        if (node == null || node.isEmpty() || !CapStyle.PATH.equals(item.getUri().getPath())) return;
+        CapStyle.decode(item.getData()).save(settings(context));
+    }
+
+    /** Reads the choice again, in case it came before this version of the app. A call never waits for it. */
+    static void refreshStyle(Context context) {
+        Context app = context.getApplicationContext();
+        Wearable.getDataClient(app).getDataItems(new Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(CapStyle.PATH).build())
+                .addOnSuccessListener(items -> {
+                    for (DataItem item : items) keepStyle(app, item);
+                    items.release();
+                });
+    }
+
+    @Override public Task<byte[]> onRequest(String node, String path, byte[] data) {
+        if (!CapStyle.TRY_PATH.equals(path)) return super.onRequest(node, path, data);
+        TaskCompletionSource<byte[]> answer = new TaskCompletionSource<>();
+        Context app = getApplicationContext();
+        new Handler(Looper.getMainLooper()).post(() ->
+                answer.setResult(CallBanner.tryOut(app, CapStyle.decode(data)).getBytes(StandardCharsets.UTF_8)));
+        return answer.getTask();
+    }
+
     @Override public void onMessageReceived(MessageEvent message) {
         if (!Packet.PATH.equals(message.getPath())) return;
         show(this, message.getSourceNodeId(), message.getData());
@@ -69,6 +106,7 @@ public final class WatchReceiver extends WearableListenerService {
             if ("clear".equals(p.kind)) {
                 nm.cancel(id, CallCard.CARD_ID); CallBanner.hide(id); last = "Đã nhận trạng thái kết thúc."; return;
             }
+            if ("call".equals(p.kind)) CallBanner.endTryOut();
             if (!nm.areNotificationsEnabled()) { last = "Đã nhận dữ liệu, chưa được phép hiện thông báo."; return; }
             channels(context);
             if ("msg".equals(p.kind)) {
@@ -81,19 +119,22 @@ public final class WatchReceiver extends WearableListenerService {
             CallCard.post(context, nm, id, source, p, remaining);
             CallBanner.show(context, id, p);
             last = "Đã nhận cuộc gọi.";
+            refreshStyle(context);
         } catch (IllegalArgumentException | SecurityException ignored) {
             last = "Wear OS từ chối đăng thông báo.";
         } catch (Exception ignored) { last = "Bỏ qua sự kiện không hợp lệ."; }
     }
 
     static boolean priorityMessages(Context context) {
-        return context.getSharedPreferences("watch_notifications", Context.MODE_PRIVATE)
-                .getBoolean("priority_messages", false);
+        return settings(context).getBoolean("priority_messages", false);
     }
 
     static void setPriorityMessages(Context context, boolean enabled) {
-        context.getSharedPreferences("watch_notifications", Context.MODE_PRIVATE).edit()
-                .putBoolean("priority_messages", enabled).apply();
+        settings(context).edit().putBoolean("priority_messages", enabled).apply();
+    }
+
+    static SharedPreferences settings(Context context) {
+        return context.getSharedPreferences("watch_notifications", Context.MODE_PRIVATE);
     }
 
     private static Notification.Action replyAction(Context context, String source, Packet packet) {

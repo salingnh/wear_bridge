@@ -8,11 +8,17 @@ import android.app.job.JobScheduler;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inspector.WindowInspector;
+import android.widget.TextView;
+import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -152,12 +158,114 @@ public final class CallBannerTest {
     }
 
     @Test public void capStaysAboveTheLowerHalfAndInsideTheCircle() {
-        assertTrue(CallerCap.COVER < .5f);
+        assertTrue(CapStyle.HIGHEST < 50);
         Rect watch = new Rect(0, 0, 400, 400);
         assertEquals(384, CallerCap.width(watch, true, 200));
         assertEquals(304, CallerCap.width(watch, true, 40 + 40), 1);
         assertEquals(384, CallerCap.width(watch, false, 0));
-        assertEquals(168, new CallerCap(context, watch).height);
+        assertEquals(168, new CallerCap(context, watch, true, CapStyle.DEFAULT).height);
+    }
+
+    @Test public void aTryFollowsTheRulesOfACallAndEndsByItself() {
+        CapStyle style = new CapStyle(CapStyle.LOWEST, CapTheme.OCEAN);
+        for (boolean overlay : new boolean[]{true, false}) {
+            grant(overlay, !overlay);
+            assertEquals(CapStyle.SHOWN, CallBanner.tryOut(context, style));
+            assertEquals(overlay ? CallerWay.OVERLAY : CallerWay.ACCESSIBILITY, CallBanner.drawing());
+            assertEquals(1, banners().size());
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CallBanner.TRY_TIME - 500));
+            assertTrue(CallBanner.visible());
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+            assertFalse(CallBanner.visible());
+        }
+        // Neither a card nor a message, and the stored look stays as the phone set it.
+        assertEquals(0, context.getSystemService(NotificationManager.class).getActiveNotifications().length);
+        assertTrue(MessageInbox.conversations(System.currentTimeMillis()).isEmpty());
+        assertEquals(CapStyle.DEFAULT, CapStyle.load(WatchReceiver.settings(context)));
+
+        grant(false, false);
+        assertEquals(CapStyle.NO_GRANT, CallBanner.tryOut(context, style));
+        grant(true, false);
+        lock(true);
+        assertEquals(CapStyle.LOCKED, CallBanner.tryOut(context, style));
+        lock(false);
+        shadowOf(context.getSystemService(PowerManager.class)).turnScreenOn(false);
+        assertEquals(CapStyle.ASLEEP, CallBanner.tryOut(context, style));
+        shadowOf(context.getSystemService(PowerManager.class)).turnScreenOn(true);
+        shadowOf(context.getSystemService(NotificationManager.class)).setNotificationsEnabled(false);
+        assertEquals(CapStyle.MUTED, CallBanner.tryOut(context, style));
+        shadowOf(context.getSystemService(NotificationManager.class)).setNotificationsEnabled(true);
+        RefusingWindows.refused = CallerWay.OVERLAY.windowType;
+        assertEquals(CapStyle.REFUSED, CallBanner.tryOut(context, style));
+        assertFalse(CallBanner.waiting());
+    }
+
+    @Test public void lockingEndsATryForGood() {
+        grant(false, true);
+        assertEquals(CapStyle.SHOWN, CallBanner.tryOut(context, CapStyle.DEFAULT));
+        lock(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
+        assertFalse(CallBanner.waiting());
+        assertEquals(List.of(), jobs());
+        lock(false);
+        CallBanner.grantsChanged();
+        assertFalse(CallBanner.visible());
+    }
+
+    @Test public void aRealCallReplacesATryAtOnceAndIsNotReplacedByOne() throws Exception {
+        assertEquals(CapStyle.SHOWN, CallBanner.tryOut(context, new CapStyle(CapStyle.HIGHEST, CapTheme.RIM)));
+        assertTrue(ring("Lan", time));
+        assertEquals(List.of("Lan"), names());
+        assertEquals(Math.round(screenHeight() * .42f), ((CallerCap) banners().get(0)).height);
+        assertEquals(CapStyle.RINGING, CallBanner.tryOut(context, CapStyle.DEFAULT));
+        assertEquals(List.of("Lan"), names());
+        // The end of the try must not end the call.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(CallBanner.TRY_TIME + 1_000));
+        assertTrue(CallBanner.visible());
+        show(new Packet("clear", "call", "", "", "", time + 1, null));
+
+        // A call that cannot be named still ends the try, and keeps a new one away while its card is up.
+        assertEquals(CapStyle.SHOWN, CallBanner.tryOut(context, CapStyle.DEFAULT));
+        assertFalse(ring("", time + 2));
+        assertEquals(CapStyle.RINGING, CallBanner.tryOut(context, CapStyle.DEFAULT));
+    }
+
+    @Test public void aRepeatedPictureIsNotDrawnAgain() throws Exception {
+        new CapStyle(CapStyle.STANDARD, CapTheme.PICTURE).save(WatchReceiver.settings(context));
+        show(call("Lan", time).withAvatar(picture(Color.RED)));
+        Drawable first = banners().get(0).getBackground();
+        show(call("Lan", time + 1).withAvatar(picture(Color.RED)));
+        assertSame(first, banners().get(0).getBackground());
+        show(call("Lan", time + 2).withAvatar(picture(Color.BLUE)));
+        assertNotSame(first, banners().get(0).getBackground());
+        assertEquals(1, banners().size());
+    }
+
+    private static byte[] picture(int color) {
+        Bitmap bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(color);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes);
+        return bytes.toByteArray();
+    }
+
+    @Test public void aNewLookWaitsForTheNextCall() throws Exception {
+        assertTrue(ring("Lan", time));
+        View banner = banners().get(0);
+        new CapStyle(CapStyle.HIGHEST, CapTheme.SUNSET).save(WatchReceiver.settings(context));
+        assertTrue(ring("Lan", time + 1));
+        assertSame(banner, banners().get(0));
+        show(new Packet("clear", "call", "", "", "", time + 2, null));
+        assertTrue(ring("Lan", time + 3));
+        assertEquals(Math.round(screenHeight() * .46f), ((CallerCap) banners().get(0)).height);
+    }
+
+    private int screenHeight() {
+        return context.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds().height();
+    }
+
+    private static List<String> names() {
+        return banners().stream().map(cap -> ((TextView) ((CallerCap) cap).getChildAt(1)).getText().toString()).toList();
     }
 
     @Test public void leavesWhenTheCallerHangsUpButNotForAnotherCall() throws Exception {
