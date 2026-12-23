@@ -15,6 +15,7 @@
         <activity android:name=".CallActivity" android:exported="false"/>
         <activity android:name=".MessageActivity" android:exported="false"/>
         <activity android:name=".InboxActivity" android:exported="false"/>
+        <activity android:name=".TestActivity" android:exported="false" android:label="Kiểm tra và chẩn đoán"/>
         <provider android:name=".PreviewProvider" android:authorities="vn.nam.wearbridge.preview" android:exported="false" android:grantUriPermissions="true"/>
         <receiver android:name=".WatchReplyReceiver" android:exported="false"/>
         <service android:name=".RingingJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>

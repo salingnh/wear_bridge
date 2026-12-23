@@ -5,16 +5,18 @@
 1. Ghép Watch8 với S24 Ultra trong Galaxy Wearable và giữ Bluetooth bật. Để sẵn một tài khoản hoặc điện thoại phụ làm người gửi, người gọi và người nhận trả lời. Dùng tên thử và ảnh không chứa thông tin cá nhân.
 2. Bật USB debugging trên S24, cắm cáp dữ liệu rồi cấp quyền cho máy phát triển. Trên Watch8, bật Wireless debugging. Dùng cổng ghép cho `adb pair` và cổng kết nối hiển thị ở màn hình Wireless debugging cho `adb connect`. Đây là kết nối từ máy phát triển phục vụ cài đặt. [Gỡ lỗi Wear OS qua Wi-Fi](https://developer.android.com/training/wearables/get-started/debug-wifi)
 3. Chạy `adb devices -l`. Cả hai thiết bị phải ở trạng thái `device`. Build hai APK và chạy script theo [README](README.md). Script kiểm tra tính năng Android Wear của thiết bị thứ hai và từ chối vai trò bị đảo.
-4. Mở Wear Bridge trên Watch8, bấm **Cho phép thông báo**. Trên S24, mở Wear Bridge và cấp **Truy cập thông báo**. Giữ **Chỉ chẩn đoán, không chuyển tin thật** trong hai bước kiểm thử giả.
+4. Mở Wear Bridge trên Watch8, bấm **Cho phép thông báo**. Trên S24, mở Wear Bridge và cấp **Truy cập thông báo**. Giữ chế độ chỉ chẩn đoán trong hai bước kiểm thử giả. Màn chính báo đang tạm dừng khi chế độ này bật.
 5. Để phân biệt thông báo do Wear Bridge tạo với thông báo nhân bản sẵn của Samsung, kiểm tra tên app trên đồng hồ. Nếu cần cô lập trong bước thử app thật, có thể tắt riêng kênh chuyển thông báo của nguồn đó sang đồng hồ trong Galaxy Wearable và bật lại sau khi thử. Giữ thông báo của nguồn trên điện thoại.
 
 Nếu chưa có Watch8, có thể dùng Android Studio Device Manager. Tạo một AVD Android có Google Play và một AVD Wear OS 6, rồi chạy **Pair Wearable**. Tiếp tục các bước với hai serial ADB. Kết quả AVD xác minh luồng chung. Hành vi One UI, ứng dụng Samsung, SIM và các app OTT cần chạy riêng trên cặp thật. [Ghép thiết bị với Wear OS Emulator](https://developer.android.com/training/wearables/get-started/connect-phone)
 
 ## 2. Kiểm thử dữ liệu giả trên bản debug
 
+Mọi nút thử, dòng trạng thái chi tiết và công tắc **Chỉ chẩn đoán** nằm ở màn **Kiểm tra và chẩn đoán**. Trên S24, mở bằng dòng cuối của màn chính. Trên Watch8, mở từ **Cài đặt**. Bản release có màn này nhưng không có nút gửi dữ liệu giả.
+
 | Mã | Thao tác trên S24 | Kết quả cần thấy |
 | --- | --- | --- |
-| T00 | Trên Watch8, bấm **Thử ảnh trên đồng hồ** | Đồng hồ tự đăng tin của Minh. Chạm thẻ để xem ảnh WEAR TEST. Ca này chạy được trên đồng hồ hoặc AVD riêng lẻ |
+| T00 | Trên Watch8, bấm **Thử ảnh trên đồng hồ** | Đồng hồ tự đăng tin có ảnh của Quỳnh. Mở tin trong Wear Bridge để xem ảnh WEAR TEST. Ca này chạy được trên đồng hồ hoặc AVD riêng lẻ |
 | T01 | **Kiểm tra đồng hồ ở gần** | Có đúng một đồng hồ tương thích ở gần |
 | T02 | **Gửi cuộc gọi giả**, rồi **Kết thúc cuộc gọi giả** | Watch8 hiện Lan (giả) và đóng cảnh báo khi nhận sự kiện kết thúc |
 | T03 | **Gửi tin chữ giả**, rồi **Gửi ảnh giả** | Watch8 hiện người gửi và chữ. Chạm thông báo ảnh để mở và thấy ảnh WEAR TEST |
@@ -28,7 +30,7 @@ Lần đầu dùng T04–T07, bản debug có thể yêu cầu cấp quyền **�
 
 ## 3. Thử nguồn thật theo thứ tự ưu tiên
 
-Tắt chế độ chỉ chẩn đoán, bật từng nguồn khi thử. Cho người gửi phụ thực hiện các hàng sau. Với mỗi câu trả lời, xác nhận nội dung đến ở thiết bị phụ. Với cuộc gọi, thử cả người có tên và số chưa lưu nếu điều kiện cho phép.
+Trên màn chính, bấm **Bật chuyển thông báo** nếu đang tạm dừng, rồi bật từng nguồn khi thử. Cho người gửi phụ thực hiện các hàng sau. Với mỗi câu trả lời, xác nhận nội dung đến ở thiết bị phụ. Với cuộc gọi, thử cả người có tên và số chưa lưu nếu điều kiện cho phép.
 
 | Mã | Nguồn | Thao tác và tiêu chí |
 | --- | --- | --- |
@@ -96,7 +98,7 @@ NAVER BAND, Instagram DM, NAVER WORKS và JANDI dành cho đợt sau.
 
 ### Nút cuộc gọi và cử chỉ Watch8
 
-Cài cùng phiên bản trên điện thoại và đồng hồ. Nếu đồng hồ không có kết quả sau khi bấm nút cuộc gọi hoặc gửi câu trả lời, mở Wear Bridge trên S24 và bấm **Làm mới trạng thái**. Ghi dòng thao tác cuối để phân biệt chưa tới điện thoại, thông báo đã hết hiệu lực, và điện thoại đã chuyển thao tác cho ứng dụng gốc. Dùng một cuộc gọi hoặc tin thử mỗi lần.
+Cài cùng phiên bản trên điện thoại và đồng hồ. Nếu đồng hồ không có kết quả sau khi bấm nút cuộc gọi hoặc gửi câu trả lời, mở **Kiểm tra và chẩn đoán** trên S24 và bấm **Làm mới trạng thái**. Ghi dòng thao tác cuối để phân biệt chưa tới điện thoại, thông báo đã hết hiệu lực, và điện thoại đã chuyển thao tác cho ứng dụng gốc. Dùng một cuộc gọi hoặc tin thử mỗi lần.
 
 
 - Gọi WhatsApp đến S24. Kiểm đồng hồ có thẻ cuộc gọi mang tên người gọi và nút **Nhận**, **Từ chối**. Thử lần lượt: cúp từ đầu gọi, từ chối trên S24, nhận trên S24, và gọi đi. Thẻ và dải tên phải mất khi hết reo. Cuộc gọi đi không được làm đồng hồ báo. Lặp lại với WhatsApp Business nếu có. Làm đủ các bước này với Zalo và Telegram.

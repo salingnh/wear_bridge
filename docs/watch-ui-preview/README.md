@@ -5,10 +5,10 @@ Bản `0.2.0-rc.16-ui-preview` có versionCode `16` và dựa trên RC15 `cf4875
 ## Xem giao diện với dữ liệu mẫu
 
 1. Để xem dữ liệu mẫu, dùng APK Watch debug từ tác vụ `:watch:assembleDebug` trên AVD Wear OS. Để thử chuyển tiếp, cài APK phone preview cùng cặp và ghép thiết bị theo [hướng dẫn ghép nối và cấp quyền](../../KIEM-THU.md).
-2. Trên đồng hồ mở **Wear Bridge → Cài đặt**. Cấp quyền thông báo rồi cuộn xuống **Mẫu giao diện**. Mẫu có tên và ảnh giả. Nút trả lời và nút gọi của mẫu chỉ dùng để xem bố cục.
-3. Trong **Thông báo**, dòng **Minh đang gọi** nằm trên các dòng tin khi cuộc gọi mẫu còn hiệu lực. Mở dòng đó trong 90 giây để thấy **Nhận** và **Từ chối**. Ở lại đến khi hết hạn để thấy trạng thái kết thúc. Có thể tạo lại mẫu từ **Cài đặt**.
-4. Mở **Messenger mẫu**. Đọc hai tin của Minh và kiểm tra tên chỉ xuất hiện ở đầu màn. Nút **Trả lời** mở ô soạn có tên đích. Tăng cỡ chữ hệ thống rồi cuộn để kiểm tra còn thao tác được.
-5. Mở **WhatsApp mẫu**. Cuộn tới hai dòng **Mở ảnh**. Chạm từng dòng để xem riêng hai tin có cùng nội dung ảnh. Khi thẻ cũ từ RC15 chỉ còn snapshot, app vẫn đọc lịch sử chữ còn hạn và ảnh mới nhất có trong snapshot.
+2. Trên đồng hồ mở **Wear Bridge → Cài đặt**. Cấp quyền thông báo, mở **Kiểm tra và chẩn đoán**, chọn **Mẫu giao diện** rồi quay lại danh sách. Mẫu có tên và ảnh giả. Nút trả lời và nút gọi của mẫu chỉ dùng để xem bố cục.
+3. Trong **Thông báo**, dòng **Nguyễn Thị Minh Anh đang gọi** nằm trên các dòng tin khi cuộc gọi mẫu còn hiệu lực. Mở dòng đó trong 90 giây để thấy **Nhận** và **Từ chối**. Ở lại đến khi hết hạn để thấy trạng thái kết thúc. Có thể tạo lại mẫu từ **Kiểm tra và chẩn đoán**.
+4. Mở **Messenger**. Đọc hai tin của Minh Anh và kiểm tra tên chỉ xuất hiện ở đầu màn. Nút **Trả lời** mở ô soạn có tên đích. Tăng cỡ chữ hệ thống rồi cuộn để kiểm tra còn thao tác được.
+5. Mở **Telegram**. Cuộn tới hai dòng **Mở ảnh**. Chạm từng dòng để xem riêng hai tin có cùng nội dung ảnh. Khi thẻ cũ từ RC15 chỉ còn snapshot, app vẫn đọc lịch sử chữ còn hạn và ảnh mới nhất có trong snapshot.
 
 | Ảnh chụp synthetic trên AVD Wear OS 6, 454 × 454 | Bằng chứng |
 | --- | --- |

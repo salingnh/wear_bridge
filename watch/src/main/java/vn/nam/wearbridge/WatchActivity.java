@@ -7,7 +7,6 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -22,9 +21,7 @@ import android.widget.TextView;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.UUID;
 import java.util.stream.Collectors;
-import org.json.JSONException;
 
 public final class WatchActivity extends Activity {
     private static final String WEAR_SETTINGS = "com.google.android.apps.wearable.settings";
@@ -63,12 +60,7 @@ public final class WatchActivity extends Activity {
         priority.setOnCheckedChangeListener((button, checked) -> WatchReceiver.setPriorityMessages(this, checked));
         box.addView(priority);
         callerBanner(box);
-        Ui.button(this, box, "Làm mới", this::refresh);
-        Ui.text(this, box, "Gửi một tin giả từ Wear Bridge trên điện thoại để thử.", 13);
-        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-            Ui.button(this, box, "Thử ảnh trên đồng hồ", this::showLocalPreview);
-            Ui.button(this, box, "Mẫu giao diện", this::showDemo);
-        }
+        WatchUi.row(this, box, "Kiểm tra và chẩn đoán", "", () -> startActivity(new Intent(this, TestActivity.class)));
         Ui.button(this, box, "Về thông báo", this::showNotifications);
         refresh();
     }
@@ -157,35 +149,6 @@ public final class WatchActivity extends Activity {
         }
     }
 
-    private void showDemo() {
-        long now = System.currentTimeMillis() - 10;
-        String chat = "01000000-0000-4000-8000-000000000001";
-        String photos = "01000000-0000-4000-8000-000000000002";
-        String person = "01000000-0000-4000-8000-000000000003";
-        byte[] image = DemoImage.jpeg();
-        try {
-            for (Packet sample : new Packet[]{
-                    demoMessage("text1", "Messenger mẫu", "Minh", "Mình tới rồi", now + 2, null, chat, person, ""),
-                    demoMessage("text2", "Messenger mẫu", "Minh", "Anh xuống nhé", now + 3, null, chat, person,
-                            UUID.randomUUID().toString()),
-                    demoMessage("photo1", "WhatsApp mẫu", "Lan", "Ảnh thử số 1", now, image, photos, person, ""),
-                    demoMessage("photo2", "WhatsApp mẫu", "Lan", "Ảnh thử số 2", now + 1, image, photos, person, ""),
-                    new Packet("call", "demo-call", "Messenger mẫu", "Minh", "", now, null,
-                            "", "", UUID.randomUUID().toString())}) {
-                WatchReceiver.show(this, "local_ui_demo", sample.encode());
-            }
-            showNotifications();
-        } catch (JSONException e) {
-            status.setText("Không thể tạo mẫu giao diện.");
-        }
-    }
-
-    private static Packet demoMessage(String id, String app, String sender, String text, long time, byte[] image,
-            String thread, String person, String reply) {
-        return new Packet("msg", id, app, sender, text, time, image, reply, thread)
-                .withConversation(person, "", true);
-    }
-
     @Override public void onBackPressed() {
         if (settings) showNotifications();
         else super.onBackPressed();
@@ -195,16 +158,7 @@ public final class WatchActivity extends Activity {
         handler.removeCallbacks(updateCalls);
         super.onPause();
     }
-    private void showLocalPreview() {
-        Packet sample = new Packet("msg", UUID.randomUUID().toString(), "Kiểm thử đồng hồ",
-                "Minh · Liên hệ thử", "Ảnh kiểm thử trên đồng hồ", System.currentTimeMillis(), DemoImage.jpeg());
-        try {
-            WatchReceiver.show(this, "local_test", sample.encode());
-            refresh();
-        } catch (JSONException e) {
-            status.setText("Không thể đóng gói ảnh thử.");
-        }
-    }
+
     @Override protected void onResume() {
         super.onResume();
         if (settings) showSettings();
@@ -216,7 +170,7 @@ public final class WatchActivity extends Activity {
     }
     private void refresh() {
         if (status == null) return;
-        boolean allowed = getSystemService(NotificationManager.class).areNotificationsEnabled();
-        status.setText((allowed ? "Thông báo: đã bật" : "Thông báo: chưa bật") + "\n" + WatchReceiver.last);
+        boolean allowed = manager().areNotificationsEnabled();
+        status.setText(allowed ? "Thông báo: đã bật" : "Thông báo: chưa bật");
     }
 }

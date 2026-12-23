@@ -51,7 +51,11 @@ final class PhoneState {
     static boolean enabled(Context c, Source source) {
         return source != null && source != Source.FIXTURE && config(c).getBoolean(source.packages[0], false);
     }
+    static void setEnabled(Context c, Source source, boolean enabled) {
+        config(c).edit().putBoolean(source.packages[0], enabled).apply();
+    }
     static boolean probeOnly(Context c) { return config(c).getBoolean("probe_only", true); }
+    static void setProbeOnly(Context c, boolean only) { config(c).edit().putBoolean("probe_only", only).apply(); }
     static void nodes(Context c, Consumer<Set<Node>> ok, Runnable failure) {
         Wearable.getCapabilityClient(c).getCapability(Packet.CAPABILITY, CapabilityClient.FILTER_REACHABLE)
             .addOnSuccessListener(info -> ok.accept(info.getNodes())).addOnFailureListener(e -> failure.run());

@@ -1,8 +1,10 @@
 package vn.nam.wearbridge;
 
+import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.widget.LinearLayout;
 import java.util.UUID;
 import org.json.JSONException;
 
@@ -12,17 +14,31 @@ public final class CardFixture extends BroadcastReceiver {
     private static String latest = "";
     private static final String CHAT = "01000000-0000-4000-8000-00000000000";
 
+    static void addControls(Activity activity, LinearLayout box, Runnable posted) {
+        WatchUi.row(activity, box, "Thử ảnh trên đồng hồ", "", () -> {
+            post(activity.getApplicationContext(), "photo");
+            posted.run();
+        });
+        WatchUi.row(activity, box, "Mẫu giao diện", "", () -> {
+            for (String scene : new String[]{"direct", "photos", "call"}) post(activity.getApplicationContext(), scene);
+            posted.run();
+        });
+    }
+
     @Override public void onReceive(Context context, Intent intent) {
         String scene = intent.getStringExtra("scene");
-        if (scene == null) return;
+        if (scene != null) post(context.getApplicationContext(), scene);
+    }
+
+    private static void post(Context context, String scene) {
         try {
-            post(context.getApplicationContext(), scene);
+            draw(context, scene);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
     }
 
-    private static void post(Context context, String scene) throws JSONException {
+    private static void draw(Context context, String scene) throws JSONException {
         long now = System.currentTimeMillis() - 100;
         String reply = UUID.randomUUID().toString();
         switch (scene) {
