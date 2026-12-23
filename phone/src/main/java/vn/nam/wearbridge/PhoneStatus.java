@@ -4,7 +4,7 @@ package vn.nam.wearbridge;
 record PhoneStatus(boolean working, String headline, String detail, Fix fix) {
     /** CHECKING and UNKNOWN both mean that nothing is known yet; only an answer from the system counts. */
     enum Watch {
-        CHECKING("đang kiểm tra…", "Đang kiểm tra đồng hồ…", ""),
+        CHECKING("đang kiểm tra…", "Đang kiểm tra đồng hồ…", "Đang kiểm tra đồng hồ…"),
         NEARBY("ở gần", "", ""),
         NONE("không thấy", "Không thấy đồng hồ",
                 "Để đồng hồ ở gần, bật Bluetooth và kiểm tra đồng hồ đã cài Wear Bridge."),
@@ -26,24 +26,24 @@ record PhoneStatus(boolean working, String headline, String detail, Fix fix) {
     }
 
     enum Fix {
-        NONE(""), ALLOW_READING("Cấp quyền đọc thông báo"), OPEN_ACCESS("Mở cài đặt quyền"),
-        RESUME("Bật chuyển thông báo"), CHECK_WATCH("Kiểm tra lại");
+        NONE(""), ALLOW_READING("Cấp quyền"), OPEN_ACCESS("Mở cài đặt"), RESUME("Bật lại"), CHOOSE_APPS("Chọn"),
+        CHECK_WATCH("Kiểm tra lại");
 
         final String label;
         Fix(String label) { this.label = label; }
     }
 
     static PhoneStatus of(boolean access, boolean listening, boolean paused, boolean anySource, Watch watch) {
-        if (!access) return problem("Chưa hoạt động", "Wear Bridge cần quyền đọc thông báo của điện thoại.", Fix.ALLOW_READING);
-        if (paused) return problem("Đang tạm dừng", "Chế độ chỉ chẩn đoán đang bật nên không có gì đến đồng hồ.", Fix.RESUME);
-        if (!anySource) return problem("Chưa chọn ứng dụng", "Bật ít nhất một ứng dụng bên dưới.", Fix.NONE);
+        if (!access) return problem("Cần quyền đọc thông báo", "Chưa hoạt động. Wear Bridge cần quyền đọc thông báo của điện thoại.", Fix.ALLOW_READING);
+        if (paused) return problem("Đang tạm dừng", "Chuyển thông báo đang tạm dừng nên không có gì đến đồng hồ.", Fix.RESUME);
+        if (!anySource) return problem("Chưa chọn ứng dụng", "Bật ít nhất một ứng dụng bên dưới để chuyển sang đồng hồ.", Fix.CHOOSE_APPS);
         if (!listening) {
             return problem("Đang khởi động…", "Nếu dòng này không đổi sau vài giây, hãy tắt rồi bật lại quyền đọc thông báo.",
                     Fix.OPEN_ACCESS);
         }
         return switch (watch) {
-            case NEARBY -> new PhoneStatus(true, "Đang hoạt động", "Thông báo mới sẽ được chuyển sang đồng hồ.", Fix.NONE);
-            case CHECKING -> problem(watch.problem, "", Fix.NONE);
+            case NEARBY -> new PhoneStatus(true, "Đang hoạt động", "Đang hoạt động, đồng hồ ở gần.", Fix.NONE);
+            case CHECKING -> problem(watch.problem, watch.advice, Fix.NONE);
             case NONE, SEVERAL, UNKNOWN -> problem(watch.problem, watch.advice, Fix.CHECK_WATCH);
         };
     }

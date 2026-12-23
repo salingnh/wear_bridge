@@ -29,13 +29,13 @@ APK điện thoại nằm tại `phone/build/outputs/apk/debug/phone-debug.apk`.
 
 ### Số phiên bản và gói cho Google Play
 
-`versionCode` được đặt một chỗ trong `build.gradle` theo dạng `<bản phát hành><lần build><thiết bị>`. Bản phát hành là số sau `rc`, lần build từ 0 đến 9, thiết bị là 1 cho điện thoại và 2 cho đồng hồ. Bản rc.31 lần build 0 có mã 3101 cho điện thoại và 3102 cho đồng hồ. Mỗi lần tải lên Google Play cần mã cao hơn lần trước, nên tăng lần build khi sửa cùng một bản. Android không cho cài đè bản có mã thấp hơn. Để quay về rc.30, cần gỡ app và cấp lại quyền.
+`versionCode` được đặt một chỗ trong `build.gradle` theo dạng `<bản phát hành><lần build><thiết bị>`. Bản phát hành là số sau `rc`, lần build từ 0 đến 9, thiết bị là 1 cho điện thoại và 2 cho đồng hồ. Bản rc.32 lần build 0 có mã 3201 cho điện thoại và 3202 cho đồng hồ. Mỗi lần tải lên Google Play cần mã cao hơn lần trước, nên tăng lần build khi sửa cùng một bản. Android không cho cài đè bản có mã thấp hơn. Để quay về rc.31, cần gỡ app và cấp lại quyền.
 
 `./gradlew bundleRelease` tạo hai gói AAB chưa ký. Lệnh báo lỗi khi `privacyPolicyUrl` trong `gradle.properties` để trống. Địa chỉ này là nơi đăng `docs/privacy/index.html`. Phần tiếng Việt của trang phải giống màn **Quyền riêng tư** trong app điện thoại, và có kiểm thử so hai nội dung. Trước khi đăng, thay `[DEVELOPER]` và `[EMAIL]`.
 
 ### Bật quyền phủ từ điện thoại
 
-Trong **Tên người gọi trên đồng hồ → Quyền phủ**, điện thoại bật quyền hiển thị trên ứng dụng khác cho Wear Bridge trên đồng hồ qua Gỡ lỗi không dây. Mã nằm ở `phone/src/grant`. Trên đồng hồ, tính năng chỉ chạy bốn lệnh cố định trong `WatchGrant.Command`, và chỉ sau khi người dùng nhập mã rồi bấm nút.
+Trong **Cách bật tên trên màn gọi → Quyền phủ**, điện thoại bật quyền hiển thị trên ứng dụng khác cho Wear Bridge trên đồng hồ qua Gỡ lỗi không dây. Mã nằm ở `phone/src/grant`. Trên đồng hồ, tính năng chỉ chạy bốn lệnh cố định trong `WatchGrant.Command`, và chỉ sau khi người dùng nhập mã rồi bấm nút.
 
 Đặt `overlayFromPhone=false` trong `gradle.properties` để bỏ tính năng cùng thư viện, mã máy, hai quyền mạng, các màn và phần chính sách trong app. Khi phát hành bản như vậy, xóa thêm phần giữa hai ghi chú `overlayFromPhone` ở cả hai ngôn ngữ trong `docs/privacy/index.html`.
 

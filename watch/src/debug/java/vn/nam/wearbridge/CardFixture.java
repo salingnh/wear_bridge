@@ -5,13 +5,20 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.os.SystemClock;
 import android.util.Log;
 import android.widget.LinearLayout;
+import com.google.android.gms.wearable.Asset;
 import com.google.android.gms.wearable.PutDataRequest;
 import com.google.android.gms.wearable.Wearable;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import org.json.JSONException;
 
 /** Posts synthetic cards: adb shell am broadcast -n vn.nam.wearbridge/.CardFixture --es scene group */
@@ -33,9 +40,38 @@ public final class CardFixture extends BroadcastReceiver {
 
     @Override public void onReceive(Context context, Intent intent) {
         String style = intent.getStringExtra("style");
-        if (style != null) CapStyle.decode(style.getBytes(StandardCharsets.UTF_8)).save(WatchReceiver.settings(context));
+        // The files of a look are put into files/fixture before.
+        if ("sync".equals(intent.getStringExtra("scene"))) {
+            sync(context.getApplicationContext(), style);
+            return;
+        }
+        if (style != null) Log.i("CardFixture", "installed " + CapStore.install(context, style.getBytes(StandardCharsets.UTF_8),
+                name -> new FileInputStream(new File(context.getFilesDir(), "fixture/" + name))));
         String scene = intent.getStringExtra("scene");
         if (scene != null) post(context.getApplicationContext(), scene);
+    }
+
+    /** The way of the phone's choice, as far as one device can go: Play services gives it to WatchReceiver. */
+    private static void sync(Context context, String style) {
+        PutDataRequest item = PutDataRequest.create(CapStyle.PATH).setData(style.getBytes(StandardCharsets.UTF_8)).setUrgent();
+        for (String name : new String[]{CapStyle.IMAGE, CapStyle.TYPE}) {
+            File file = new File(context.getFilesDir(), "fixture/" + name);
+            if (style.contains("\"" + name + "\"") && file.exists()) {
+                try {
+                    item.putAsset(name, Asset.createFromBytes(Files.readAllBytes(file.toPath())));
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        }
+        long start = SystemClock.elapsedRealtime();
+        BiConsumer<Context, byte[]> confirm = WatchReceiver.confirm;
+        WatchReceiver.confirm = (app, data) -> {
+            WatchReceiver.confirm = confirm;
+            Log.i("CardFixture", "installed after " + (SystemClock.elapsedRealtime() - start) + " ms");
+            confirm.accept(app, data);
+        };
+        Wearable.getDataClient(context).putDataItem(item).addOnCompleteListener(done -> Log.i("CardFixture", "put " + done.isSuccessful()));
     }
 
     private static void post(Context context, String scene) {
@@ -49,7 +85,7 @@ public final class CardFixture extends BroadcastReceiver {
     private static void draw(Context context, String scene) throws JSONException {
         long now = System.currentTimeMillis() - 100;
         String reply = UUID.randomUUID().toString();
-        CapStyle style = CapStyle.load(WatchReceiver.settings(context));
+        CapStyle style = CapStore.current(context).style();
         switch (scene) {
             case "direct" -> {
                 show(context, message("d1", "Messenger", "Minh Anh", "Mình tới rồi", now, null, 1, 1, "", true, ""));
@@ -86,10 +122,6 @@ public final class CardFixture extends BroadcastReceiver {
             case "call-short" -> show(context, new Packet("call", CALL_ID, "Zalo", "Lan", "", now, null, "", "", reply).withAvatar(face()).withRequestResponse());
             case "clear" -> show(context, new Packet("clear", CALL_ID, "", "", "", now, null));
             case "try" -> Log.i("CardFixture", CallBanner.tryOut(context, style));
-            // The way of the phone's choice, as far as one device can go: Play services gives it to WatchReceiver.
-            case "sync" -> Wearable.getDataClient(context).putDataItem(PutDataRequest.create(CapStyle.PATH)
-                    .setData(new CapStyle(38, CapTheme.VIOLET).encode()).setUrgent())
-                    .addOnCompleteListener(done -> Log.i("CardFixture", "put " + done.isSuccessful()));
             default -> throw new IllegalArgumentException(scene);
         }
     }

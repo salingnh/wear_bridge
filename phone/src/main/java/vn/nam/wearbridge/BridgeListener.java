@@ -75,6 +75,8 @@ public final class BridgeListener extends NotificationListenerService {
     @Override public void onListenerConnected() {
         connection = new Object();
         connected = this;
+        // Android connects the listener after an update as well.
+        CapSync.afterUpdate(this);
     }
 
     @Override public void onListenerDisconnected() {

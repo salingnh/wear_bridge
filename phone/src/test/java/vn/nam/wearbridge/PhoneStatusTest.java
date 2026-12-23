@@ -22,6 +22,7 @@ public final class PhoneStatusTest {
         assertEquals(Fix.ALLOW_READING, PhoneStatus.of(false, false, true, false, Watch.NONE).fix());
         assertEquals(Fix.RESUME, PhoneStatus.of(true, true, true, false, Watch.NONE).fix());
         assertEquals("Chưa chọn ứng dụng", PhoneStatus.of(true, true, false, false, Watch.NONE).headline());
+        assertEquals(Fix.CHOOSE_APPS, PhoneStatus.of(true, true, false, false, Watch.NONE).fix());
         assertEquals(Fix.OPEN_ACCESS, PhoneStatus.of(true, false, false, true, Watch.NEARBY).fix());
         for (Watch watch : new Watch[]{Watch.NONE, Watch.SEVERAL, Watch.UNKNOWN}) {
             PhoneStatus status = PhoneStatus.of(true, true, false, true, watch);

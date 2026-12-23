@@ -48,7 +48,7 @@ public final class CallerGuideActivity extends Activity {
             WatchUi.paragraph(this, box, "Đồng hồ này không có trang cài đặt để bật quyền phủ. Cách dễ hơn là dùng Trợ năng.");
             WatchUi.section(this, box, "Cách nâng cao");
             WatchUi.paragraph(this, box, "Bật quyền này từ điện thoại hoặc máy tính. Xem các bước trong Wear Bridge trên điện thoại, "
-                    + "mục **Tên người gọi trên đồng hồ**.");
+                    + "mục **Cách bật tên trên màn gọi**.");
         } else {
             steps(box, "Chạm **Mở trang cấp quyền** bên dưới.", "Bật công tắc cho **Wear Bridge**.");
             WatchUi.action(this, box, "Mở trang cấp quyền", WatchUi.MINT, () -> startActivity(page));

@@ -12,6 +12,7 @@ import android.os.PowerManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
@@ -50,6 +51,11 @@ public final class CallBannerTest {
         context = RuntimeEnvironment.getApplication();
         shadowOf(context.getSystemService(NotificationManager.class)).setNotificationsEnabled(true);
         ShadowSettings.setCanDrawOverlays(true);
+        CapStore.restart();
+    }
+
+    private void install(CapStyle style) {
+        assertTrue(CapStore.install(context, style.encode(), name -> null));
     }
 
     @After public void removeBanner() {
@@ -114,6 +120,36 @@ public final class CallBannerTest {
         show(new Packet("clear", "call", "", "", "", time + 3, null));
         RefusingWindows.refused = CallerWay.OVERLAY.windowType;
         assertFalse(ring("Lan", time + 4));
+    }
+
+    /** The phone repeats a ringing call. That, the lock and a change of the way keep the one background. */
+    @Test public void theBackgroundIsDrawnOncePerCall() throws Exception {
+        for (CapTheme theme : new CapTheme[]{CapTheme.EMERALD, CapTheme.PICTURE}) {
+            int at = theme == CapTheme.EMERALD ? 0 : 100;
+            install(new CapStyle(CapStyle.STANDARD, theme));
+            grant(true, true);
+            Packet first = new Packet("call", "call", "Zalo", "Lan", "", time + at, null).withAvatar(picture(Color.RED));
+            show(first);
+            Drawable drawn = banners().get(0).getBackground();
+            Bitmap bitmap = ((BitmapDrawable) drawn).getBitmap();
+            for (int i = 1; i < 6; i++) {
+                show(new Packet("call", "call", "Zalo", "Lan", "", time + at + i, null).withAvatar(picture(i % 2 == 0 ? Color.RED : Color.BLUE)));
+                assertSame(drawn, banners().get(0).getBackground());
+            }
+            lock(true);
+            send(Intent.ACTION_SCREEN_OFF);
+            lock(false);
+            send(Intent.ACTION_USER_PRESENT);
+            assertSame(bitmap, ((BitmapDrawable) banners().get(0).getBackground()).getBitmap());
+            grant(false, true);
+            assertEquals(CallerWay.ACCESSIBILITY, CallBanner.drawing());
+            assertSame(bitmap, ((BitmapDrawable) banners().get(0).getBackground()).getBitmap());
+            show(new Packet("clear", "call", "", "", "", time + at + 10, null));
+            grant(true, true);
+            show(new Packet("call", "call", "Zalo", "Lan", "", time + at + 11, null));
+            assertNotSame("the next call draws its own", bitmap, ((BitmapDrawable) banners().get(0).getBackground()).getBitmap());
+            show(new Packet("clear", "call", "", "", "", time + at + 12, null));
+        }
     }
 
     @Test public void withdrawingAGrantDuringACallRemovesItsBanner() throws Exception {
@@ -285,7 +321,7 @@ public final class CallBannerTest {
         assertEquals(384, CallerCap.width(watch, true, 200));
         assertEquals(304, CallerCap.width(watch, true, 40 + 40), 1);
         assertEquals(384, CallerCap.width(watch, false, 0));
-        assertEquals(168, new CallerCap(context, watch, true, CapStyle.DEFAULT).height);
+        assertEquals(168, new CallerCap(context, watch, true, CapStyle.DEFAULT, CapParts.NONE).height);
     }
 
     @Test public void aTryFollowsTheRulesOfACallAndEndsByItself() {
@@ -353,13 +389,15 @@ public final class CallBannerTest {
         assertEquals(CapStyle.RINGING, CallBanner.tryOut(context, CapStyle.DEFAULT));
     }
 
-    @Test public void aRepeatedPictureIsNotDrawnAgain() throws Exception {
-        new CapStyle(CapStyle.STANDARD, CapTheme.PICTURE).save(WatchReceiver.settings(context));
+    @Test public void onlyAnotherCallerBringsAnotherPicture() throws Exception {
+        install(new CapStyle(CapStyle.STANDARD, CapTheme.PICTURE));
         show(call("Lan", time).withAvatar(picture(Color.RED)));
         Drawable first = banners().get(0).getBackground();
         show(call("Lan", time + 1).withAvatar(picture(Color.RED)));
         assertSame(first, banners().get(0).getBackground());
         show(call("Lan", time + 2).withAvatar(picture(Color.BLUE)));
+        assertSame(first, banners().get(0).getBackground());
+        show(call("Minh Anh", time + 3).withAvatar(picture(Color.BLUE)));
         assertNotSame(first, banners().get(0).getBackground());
         assertEquals(1, banners().size());
     }
@@ -372,10 +410,22 @@ public final class CallBannerTest {
         return bytes.toByteArray();
     }
 
+    @Test public void aLookWithMissingFilesNeverHidesTheName() throws Exception {
+        CapStyle style = new CapStyle(CapStyle.STANDARD, CapTheme.CITY).withLetters(CapLetters.DEFAULT.with(CapLetters.Font.SCRIPT))
+                .withFiles("A".repeat(22), "B".repeat(22));
+        assertFalse(CapStore.install(context, style.encode(), name -> null));
+        assertEquals("the owner asked to see the new look", CapStyle.NOT_YET, CallBanner.tryOut(context, style));
+        assertTrue(ring("Lan", time));
+        assertEquals(List.of("Lan"), names());
+        show(new Packet("clear", "call", "", "", "", time + 1, null));
+        // A look that is not installed is not replaced by the present one in a try-out.
+        assertEquals(CapStyle.NOT_YET, CallBanner.tryOut(context, style.withFiles("C".repeat(22), "")));
+    }
+
     @Test public void aNewLookWaitsForTheNextCall() throws Exception {
         assertTrue(ring("Lan", time));
         View banner = banners().get(0);
-        new CapStyle(CapStyle.HIGHEST, CapTheme.SUNSET).save(WatchReceiver.settings(context));
+        install(new CapStyle(CapStyle.HIGHEST, CapTheme.SUNSET));
         assertTrue(ring("Lan", time + 1));
         assertSame(banner, banners().get(0));
         show(new Packet("clear", "call", "", "", "", time + 2, null));

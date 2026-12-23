@@ -1,9 +1,9 @@
 plugins { id 'com.android.application' version '8.13.2' apply false }
 
-// versionCode is <release><build><device>: release 31, build 0 to 9, device 1 for the phone and 2 for the watch.
+// versionCode is <release><build><device>: release 32, build 0 to 9, device 1 for the phone and 2 for the watch.
 // Google Play needs a different code for each device, and every upload needs a higher one than the last.
-def release = 31, build = 0
-ext.appVersionName = '0.2.0-rc.31'
+def release = 32, build = 0
+ext.appVersionName = '0.2.0-rc.32'
 ext.versionCodeFor = { int device -> release * 100 + build * 10 + device }
 
 ext.privacyUrl = project.property('privacyPolicyUrl').trim()

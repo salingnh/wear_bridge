@@ -13,19 +13,10 @@ import android.widget.Toast;
 public final class CallerGuideActivity extends Activity {
     static final String COMMAND = "appops set vn.nam.wearbridge SYSTEM_ALERT_WINDOW allow";
 
-    private CapSettings look;
-
-    @Override protected void onStop() {
-        look.sendNow();
-        super.onStop();
-    }
-
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        LinearLayout box = PhoneUi.screen(this, "Tên người gọi trên đồng hồ");
-        look = new CapSettings(this, box);
+        LinearLayout box = PhoneUi.screen(this, "Cách bật tên trên màn gọi");
 
-        PhoneUi.section(this, box, "Cách bật trên đồng hồ");
         PhoneUi.paragraph(this, box, "Với cuộc gọi từ ứng dụng như Messenger hay Zalo, màn hình cuộc gọi của đồng hồ có thể chỉ hiện "
                 + "một dãy số. Wear Bridge hiện tên người gọi ở phía trên màn hình đó, sau khi bạn bật **một trong hai cách** dưới đây.");
 

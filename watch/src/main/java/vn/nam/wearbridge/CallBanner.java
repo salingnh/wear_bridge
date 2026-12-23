@@ -18,7 +18,6 @@ import android.os.PowerManager;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.WindowManager;
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -59,7 +58,7 @@ final class CallBanner {
     static final long TRY_TIME = 5_000;
 
     /** A call, or with no tag the owner's own look at an invented one. */
-    private record Ringing(Context app, String tag, String node, Packet call, Bitmap picture, long until, CapStyle style,
+    private record Ringing(Context app, String tag, String node, Packet call, Bitmap picture, long until, CapStore.Installed look,
             Notification card) {
         boolean invented() { return tag == null; }
 
@@ -77,10 +76,11 @@ final class CallBanner {
                 forget();
             }
             // A new style waits for the next call, so a visible name does not jump.
-            CapStyle style = first ? CapStyle.load(WatchReceiver.settings(app)) : ringing.style();
-            Bitmap picture = !first && Arrays.equals(call.avatar, ringing.call().avatar) ? ringing.picture()
-                    : WatchReceiver.decodePreview(call.avatar);
-            start(new Ringing(app, tag, node, call, picture, call.ringsUntil(), style,
+            CapStore.Installed look = first ? CapStore.current(app) : ringing.look();
+            // One picture for a call, because every other one would draw the background again. Most need none.
+            Bitmap picture = first || !call.sender.equals(ringing.call().sender) ? null : ringing.picture();
+            if (picture == null && look.style().theme() == CapTheme.PICTURE) picture = WatchReceiver.decodePreview(call.avatar);
+            start(new Ringing(app, tag, node, call, picture, call.ringsUntil(), look,
                     CallCard.build(app, tag, node, call, false)), first);
         });
     }
@@ -93,6 +93,12 @@ final class CallBanner {
     /** Shows an invented name for a moment under the rules of a real call. Main thread only. */
     static String tryOut(Context context, CapStyle style) {
         Context app = context.getApplicationContext();
+        CapStore.Installed look = CapStore.current(app);
+        if (!style.equals(look.style())) {
+            // Older phones ask right after they send. What needs no files can be shown at once.
+            if (!style.image().isEmpty() || !style.type().isEmpty()) return CapStyle.NOT_YET;
+            look = new CapStore.Installed(style, CapParts.NONE);
+        } else if (!look.complete()) return CapStyle.NOT_YET;
         NotificationManager cards = app.getSystemService(NotificationManager.class);
         long now = System.currentTimeMillis();
         // A card can also be left from before this process started.
@@ -103,7 +109,7 @@ final class CallBanner {
         if (app.getSystemService(KeyguardManager.class).isDeviceLocked()) return CapStyle.LOCKED;
         if (!app.getSystemService(PowerManager.class).isInteractive()) return CapStyle.ASLEEP;
         start(new Ringing(app, null, null, new Packet("call", "", CapDemo.APP, CapDemo.NAME, "", now, null), CapDemo.picture(),
-                now + TRY_TIME, style, null), true);
+                now + TRY_TIME, look, null), true);
         if (view != null) return CapStyle.SHOWN;
         forget();
         return CapStyle.REFUSED;
@@ -230,7 +236,7 @@ final class CallBanner {
         }
         WindowManager manager = context.getSystemService(WindowManager.class);
         CallerCap cap = new CallerCap(context, manager.getMaximumWindowMetrics().getBounds(),
-                context.getResources().getConfiguration().isScreenRound(), ringing.style());
+                context.getResources().getConfiguration().isScreenRound(), ringing.look().style(), ringing.look().parts());
         cap.set(ringing.call().sender, ringing.call().app, ringing.picture());
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
@@ -272,6 +278,7 @@ final class CallBanner {
         MAIN.removeCallbacks(EXPIRE);
         MAIN.removeCallbacks(CHECK_LOCK);
         remove();
+        CapGround.drop();
         refused.clear();
         if (ringing == null) return;
         ringing.app().unregisterReceiver(LOCK);

@@ -12,6 +12,7 @@ android {
     sourceSets.main.java.srcDir rootProject.file('common/src')
     sourceSets.main.res.srcDir rootProject.file('common/res')
     testOptions.unitTests.includeAndroidResources = true
+    testOptions.unitTests.all { maxParallelForks = 3 }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

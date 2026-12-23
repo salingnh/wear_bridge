@@ -23,7 +23,7 @@ public final class PrivacyActivity extends Activity {
                     "Khi bạn chia sẻ một ảnh với Wear Bridge, ứng dụng đọc ảnh đó để tạo ảnh thu nhỏ. Khi bạn trả lời từ đồng hồ, ứng dụng xử lý câu trả lời để ứng dụng gốc gửi đi.",
                     "Wear Bridge không đọc danh bạ, nhật ký cuộc gọi, vị trí hay dữ liệu riêng của ứng dụng khác."},
             {"Dữ liệu được chuyển",
-                    "Dữ liệu chỉ được chuyển giữa điện thoại và đồng hồ đã ghép của bạn, qua Wear OS Data Layer của Google Play services. Tin nhắn được rút gọn còn tối đa 500 ký tự và ảnh được thu nhỏ. Lựa chọn về giao diện băng tên cũng được chuyển sang đồng hồ theo cách này.",
+                    "Dữ liệu chỉ được chuyển giữa điện thoại và đồng hồ đã ghép của bạn, qua Wear OS Data Layer của Google Play services. Tin nhắn được rút gọn còn tối đa 500 ký tự và ảnh được thu nhỏ. Lựa chọn về giao diện băng tên cũng được chuyển sang đồng hồ theo cách này, cùng với hình nền và phông chữ bạn chọn.",
                     "Khi có Bluetooth, dữ liệu đi thẳng giữa hai thiết bị. Khi không có, dữ liệu có thể đi qua máy chủ của Google. Theo tài liệu của Google, phần đó được mã hóa đầu cuối.",
                     "Wear Bridge không có máy chủ riêng, tài khoản, quảng cáo hay công cụ phân tích. Wear Bridge không bán dữ liệu."},
             {"Tên người gọi trên đồng hồ",
@@ -32,7 +32,7 @@ public final class PrivacyActivity extends Activity {
                     "Tên chỉ hiện khi đồng hồ đã mở khóa và mất khi cuộc gọi hết reo. Bạn có thể tắt dịch vụ trong phần Trợ năng của đồng hồ."},
             {"Lưu giữ",
                     "Wear Bridge không ghi tin nhắn, ảnh hay tên người gọi vào bộ nhớ lưu trữ. Dữ liệu chỉ nằm trong bộ nhớ tạm khi ứng dụng chạy và trong thông báo trên đồng hồ. Thông báo tin nhắn tự gỡ sau 5 phút, thông báo cuộc gọi chậm nhất sau 90 giây.",
-                    "Thiết bị chỉ lưu các lựa chọn của bạn, như ứng dụng nào được bật và giao diện băng tên. Android có thể giữ lịch sử thông báo theo cài đặt của thiết bị, và ứng dụng gốc giữ tin nhắn theo chính sách của họ."},
+                    "Thiết bị chỉ lưu các lựa chọn của bạn, như ứng dụng nào được bật và giao diện băng tên. Đồng hồ giữ thêm hình nền và phông chữ của giao diện đó. Hình nền này không chứa ảnh người gọi. Android có thể giữ lịch sử thông báo theo cài đặt của thiết bị, và ứng dụng gốc giữ tin nhắn theo chính sách của họ."},
             {"Quyền kiểm soát của bạn",
                     "Bạn có thể tắt từng ứng dụng trong Wear Bridge, thu hồi quyền đọc thông báo trên điện thoại, tắt thông báo của Wear Bridge trên đồng hồ, và xóa dữ liệu hoặc gỡ Wear Bridge trên từng thiết bị."},
     };
@@ -54,6 +54,7 @@ public final class PrivacyActivity extends Activity {
         String url = getString(R.string.privacy_url);
         if (!url.isEmpty()) PhoneUi.secondary(this, box, "Mở bản trên web", () -> open(url));
         PhoneUi.link(this, box, "Đọc lại giải thích quyền đọc thông báo", () -> startActivity(new Intent(this, ConsentActivity.class)));
+        PhoneUi.link(this, box, "Giấy phép phông chữ", () -> startActivity(new Intent(this, FontLicencesActivity.class)));
         OverlayGrant.licences(this, box);
     }
 

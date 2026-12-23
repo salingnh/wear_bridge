@@ -10,10 +10,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import com.google.android.gms.wearable.*;
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 final class PhoneState {
     enum Source {
@@ -59,6 +63,21 @@ final class PhoneState {
     }
     static void setEnabled(Context c, Source source, boolean enabled) {
         config(c).edit().putBoolean(source.packages[0], enabled).apply();
+    }
+    /** The ten apps that the owner can switch. */
+    static List<Source> choices() {
+        return Arrays.stream(Source.values()).filter(source -> source != Source.FIXTURE).collect(Collectors.toList());
+    }
+    /** All at once, so that the relay never sees half of a change. */
+    static void setEnabled(Context c, Set<Source> on) {
+        SharedPreferences.Editor editor = config(c).edit();
+        for (Source source : choices()) editor.putBoolean(source.packages[0], on.contains(source));
+        editor.apply();
+    }
+    static Set<Source> enabled(Context c) {
+        Set<Source> on = EnumSet.noneOf(Source.class);
+        for (Source source : choices()) if (enabled(c, source)) on.add(source);
+        return on;
     }
     static boolean probeOnly(Context c) { return config(c).getBoolean("probe_only", true); }
     static void setProbeOnly(Context c, boolean only) { config(c).edit().putBoolean("probe_only", only).apply(); }

@@ -33,6 +33,7 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     testOptions.unitTests.includeAndroidResources = true
+    testOptions.unitTests.all { maxParallelForks = 3 }
     buildTypes {
         release {
             minifyEnabled true

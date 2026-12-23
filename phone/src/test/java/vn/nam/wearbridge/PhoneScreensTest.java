@@ -14,12 +14,16 @@ import android.widget.TextView;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -27,15 +31,16 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public final class PhoneScreensTest {
-    private static final String RESUME = "Bật chuyển thông báo", TEST_SCREEN = "Kiểm tra và chẩn đoán";
+    private static final String RESUME = "Bật lại", TEST_SCREEN = "Kiểm tra và chẩn đoán";
     private final Context context = RuntimeEnvironment.getApplication();
 
     @Test public void freshInstallIsPausedAndSaysSo() {
         assertTrue(PhoneState.probeOnly(context));
         for (PhoneState.Source source : PhoneState.Source.values()) assertFalse(PhoneState.enabled(context, source));
-        assertNotNull(shown(main(), "Chuyển thông báo: đang tạm dừng"));
-        assertNotNull(shown(main(), "Cấp quyền đọc thông báo"));
+        assertNotNull(shown(main(), "Cần quyền đọc thông báo"));
+        assertNotNull(shown(main(), "Cấp quyền"));
         allowReading();
+        assertNotNull(shown(main(), "Đang tạm dừng"));
         assertNotNull(shown(main(), RESUME));
     }
 
@@ -75,7 +80,7 @@ public final class PhoneScreensTest {
 
     @Test public void onlyAgreeingOpensTheAccessSettings() {
         for (Activity from : new Activity[]{main(), Robolectric.buildActivity(TestActivity.class).setup().get()}) {
-            shown(from, from instanceof PhoneActivity ? "Cấp quyền đọc thông báo" : "Mở cài đặt quyền đọc thông báo").performClick();
+            shown(from, from instanceof PhoneActivity ? "Cấp quyền" : "Mở cài đặt quyền đọc thông báo").performClick();
             assertEquals(ConsentActivity.class.getName(), next(from).getComponent().getClassName());
         }
         Activity later = consent();
@@ -108,6 +113,77 @@ public final class PhoneScreensTest {
         // The text stays readable, without asking.
         assertNull(shown(consent(), "Đồng ý"));
         assertNotNull(shown(consent(), "Đóng"));
+    }
+
+    @Test public void theLookComesFirstAndTheAppsBelow() {
+        List<String> labels = texts(main()).stream().map(view -> view.getText().toString()).collect(Collectors.toList());
+        int last = -1;
+        for (String label : new String[]{"Cấp quyền", "Băng tên người gọi", CapNames.of(CapTheme.EMERALD), "Xem thử trên đồng hồ",
+                "Ứng dụng chuyển sang đồng hồ", "0/10 đang bật", "Bật tất cả", "Zalo", "Cách bật tên trên màn gọi", "Quyền riêng tư", TEST_SCREEN}) {
+            assertTrue(label + " in " + labels, labels.indexOf(label) > last);
+            last = labels.indexOf(label);
+        }
+    }
+
+    /** One problem and one button. Nothing at all when there is no problem. */
+    @Test public void theStripIsOnlyThereForAProblem() {
+        allowReading();
+        PhoneState.setProbeOnly(context, false);
+        Activity main = main();
+        assertNotNull(shown(main, "Chưa chọn ứng dụng"));
+        assertNotNull(shown(main, "Chọn"));
+        shown(main, "Bật tất cả").performClick();
+        // The listener has a few seconds to connect before that is called a problem.
+        assertNull(shown(main, "Chưa chọn ứng dụng"));
+        assertNull(shown(main, "Mở cài đặt"));
+    }
+
+    @Test public void allOnAndAllOffCanBeTakenBackExactly() {
+        for (int mask : new int[]{0b0000100110, 0b1111111110, 1, 0b1000000000}) for (boolean on : new boolean[]{true, false}) {
+            Set<PhoneState.Source> before = EnumSet.noneOf(PhoneState.Source.class);
+            for (PhoneState.Source source : PhoneState.choices()) if ((mask >> source.ordinal() & 1) != 0) before.add(source);
+            PhoneState.setEnabled(context, before);
+            PhoneState.config(context).edit().putBoolean("probe_only", false).commit();
+            ActivityController<PhoneActivity> main = Robolectric.buildActivity(PhoneActivity.class).setup();
+            assertNotNull(shown(main.get(), before.size() + "/10 đang bật"));
+            assertNull(shown(main.get(), "Hoàn tác"));
+            shown(main.get(), on ? "Bật tất cả" : "Tắt tất cả").performClick();
+            assertEquals(on ? 10 : 0, PhoneState.enabled(context).size());
+            assertNotNull(shown(main.get(), on ? "10/10 đang bật" : "0/10 đang bật"));
+            // Neither a second tap nor turning the phone loses the way back.
+            shown(main.get(), on ? "Bật tất cả" : "Tắt tất cả").performClick();
+            main.recreate();
+            shown(main.get(), "Hoàn tác").performClick();
+            assertEquals(before, PhoneState.enabled(context));
+            for (PhoneState.Source source : PhoneState.choices()) {
+                assertEquals(before.contains(source), PhoneState.config(context).getBoolean(source.packages[0], false));
+            }
+            assertEquals(before.contains(PhoneState.Source.ZALO), ((Switch) shown(main.get(), "Zalo")).isChecked());
+            assertNull(shown(main.get(), "Hoàn tác"));
+            assertFalse(PhoneState.probeOnly(context));
+        }
+    }
+
+    @Test public void aLaterChoiceEndsTheUndo() {
+        PhoneState.setEnabled(context, PhoneState.Source.ZALO, true);
+        Activity main = main();
+        shown(main, "Tắt tất cả").performClick();
+        ((Switch) shown(main, "Viber")).setChecked(true);
+        assertNull(shown(main, "Hoàn tác"));
+        assertEquals(EnumSet.of(PhoneState.Source.VIBER), PhoneState.enabled(context));
+    }
+
+    @Test public void theFontLicencesCanBeReadInEveryBuild() {
+        Activity policy = Robolectric.buildActivity(PrivacyActivity.class).setup().get();
+        shown(policy, "Giấy phép phông chữ").performClick();
+        assertEquals(FontLicencesActivity.class.getName(), next(policy).getComponent().getClassName());
+        String all = texts(Robolectric.buildActivity(FontLicencesActivity.class).setup().get()).stream()
+                .map(view -> view.getText().toString()).collect(Collectors.joining("\n"));
+        for (String part : new String[]{"Nunito", "Lora", "Dancing Script", "SIL OPEN FONT LICENSE Version 1.1",
+                "OTHER DEALINGS IN THE FONT SOFTWARE."}) assertTrue(part, all.contains(part));
+        for (CapLetters.Font font : CapLetters.Font.values()) {
+            if (font != CapLetters.Font.SYSTEM) assertTrue(CapNames.of(font), all.contains(CapNames.of(font) + ": from"));
+        }
     }
 
     @Test public void theGuideCopiesTheCommandForEachDevice() {

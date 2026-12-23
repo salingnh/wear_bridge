@@ -10,6 +10,8 @@ import com.google.android.gms.tasks.Task;
 import com.google.android.gms.wearable.DataItem;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -26,12 +28,40 @@ public final class CapStyleTest {
     private final Context context = RuntimeEnvironment.getApplication();
     private final SharedPreferences store = WatchReceiver.settings(context);
 
+    @Before public void start() {
+        CapStore.restart();
+        WatchReceiver.confirm = (app, data) -> {};
+    }
+
     @Test public void everyChoiceSurvivesTheWayToTheWatch() {
         for (CapTheme theme : CapTheme.values()) for (int cover = CapStyle.LOWEST; cover <= CapStyle.HIGHEST; cover += CapStyle.STEP) {
             CapStyle style = new CapStyle(cover, theme);
             WatchReceiver.keepStyle(context, item("node", CapStyle.PATH, style.encode()));
             assertEquals(style, CapStyle.load(store));
         }
+    }
+
+    /** What rc.30 and rc.31 do with an item: the two first parts by themselves, and the default for an unknown theme. */
+    @Test public void theOlderVersionsStillFindWhatTheyKnow() throws Exception {
+        CapStyle style = new CapStyle(38, CapTheme.SUNSET, 80, CapLetters.DEFAULT.with(CapLetters.Font.SCRIPT), "A".repeat(22), "B".repeat(22));
+        org.json.JSONObject json = new org.json.JSONObject(new String(style.encode(), StandardCharsets.UTF_8));
+        assertEquals(38, json.get("cover"));
+        assertEquals("sunset", json.get("theme"));
+        // A choice that the older version could make is stored just as it did.
+        assertEquals("{\"cover\":38,\"theme\":\"sunset\"}", new String(new CapStyle(38, CapTheme.SUNSET).encode(), StandardCharsets.UTF_8));
+        store.edit().putString("cap_style", "{\"cover\":38,\"theme\":\"sunset\"}").commit();
+        assertEquals(new CapStyle(38, CapTheme.SUNSET), CapStyle.load(store));
+    }
+
+    @Test public void unknownOrDamagedNewPartsBecomeTheDefaultOneByOne() {
+        CapStyle plain = new CapStyle(40, CapTheme.RIM);
+        String start = "{\"cover\":40,\"theme\":\"rim\",";
+        for (String part : new String[]{"\"opacity\":10", "\"opacity\":101", "\"opacity\":\"80\"", "\"font\":\"comic\"", "\"weight\":7", "\"size\":null",
+                "\"ink\":\"\"", "\"image\":\"../../shared_prefs/x.xml\"", "\"image\":7", "\"type\":\"short\""}) {
+            assertEquals(part, plain, decode(start + part + "}"));
+        }
+        assertEquals(plain.withOpacity(80).withLetters(CapLetters.DEFAULT.with(CapLetters.Size.LARGE)),
+                decode(start + "\"opacity\":80,\"font\":\"comic\",\"size\":\"large\"}"));
     }
 
     @Test public void unknownOrDamagedPartsBecomeTheDefault() {
@@ -94,6 +124,7 @@ public final class CapStyleTest {
                 (proxy, method, arguments) -> switch (method.getName()) {
                     case "getUri" -> uri;
                     case "getData" -> data;
+                    case "getAssets" -> Map.of();
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }

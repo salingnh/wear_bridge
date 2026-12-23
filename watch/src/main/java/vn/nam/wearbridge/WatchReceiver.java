@@ -10,10 +10,17 @@ import android.os.Handler;
 import android.os.Looper;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.TaskCompletionSource;
+import com.google.android.gms.tasks.Tasks;
 import com.google.android.gms.wearable.*;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 
 public final class WatchReceiver extends WearableListenerService {
     static final String MSG = "relay_messages_v1", MSG_HIGH = "relay_messages_high_v1", CALL = "relay_calls_v2";
@@ -59,19 +66,35 @@ public final class WatchReceiver extends WearableListenerService {
         for (DataEvent event : events) if (event.getType() == DataEvent.TYPE_CHANGED) keepStyle(this, event.getDataItem());
     }
 
+    /** Not on the main thread. Tells the phone when the whole look is ready. */
     static void keepStyle(Context context, DataItem item) {
         String node = item.getUri().getHost();
         if (node == null || node.isEmpty() || !CapStyle.PATH.equals(item.getUri().getPath())) return;
-        CapStyle.decode(item.getData()).save(settings(context));
+        Context app = context.getApplicationContext();
+        byte[] data = item.getData();
+        if (CapStore.install(app, data, name -> open(app, item.getAssets().get(name)))) confirm.accept(app, data);
     }
 
-    /** Reads the choice again, in case it came before this version of the app. A call never waits for it. */
+    private static InputStream open(Context context, DataItemAsset asset) throws Exception {
+        if (asset == null) throw new IOException("absent");
+        return Tasks.await(Wearable.getDataClient(context).getFdForAsset(asset), 10, TimeUnit.SECONDS).getInputStream();
+    }
+
+    /** The Data Layer keeps this until the phone is back. The same answer again does nothing. */
+    static BiConsumer<Context, byte[]> confirm = (context, data) -> Wearable.getDataClient(context)
+            .putDataItem(PutDataRequest.create(CapStyle.INSTALLED_PATH).setData(data).setUrgent());
+    private static final Executor INSTALLER = Executors.newSingleThreadExecutor();
+
+    /** Reads the choice again, in case it came before this version of the app or its files came later. */
     static void refreshStyle(Context context) {
         Context app = context.getApplicationContext();
         Wearable.getDataClient(app).getDataItems(new Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(CapStyle.PATH).build())
-                .addOnSuccessListener(items -> {
-                    for (DataItem item : items) keepStyle(app, item);
-                    items.release();
+                .addOnSuccessListener(INSTALLER, items -> {
+                    try {
+                        for (DataItem item : items) keepStyle(app, item);
+                    } finally {
+                        items.release();
+                    }
                 });
     }
 
@@ -79,6 +102,7 @@ public final class WatchReceiver extends WearableListenerService {
         if (!CapStyle.TRY_PATH.equals(path)) return super.onRequest(node, path, data);
         TaskCompletionSource<byte[]> answer = new TaskCompletionSource<>();
         Context app = getApplicationContext();
+        CapStore.current(app);
         new Handler(Looper.getMainLooper()).post(() ->
                 answer.setResult(CallBanner.tryOut(app, CapStyle.decode(data)).getBytes(StandardCharsets.UTF_8)));
         return answer.getTask();
@@ -104,7 +128,10 @@ public final class WatchReceiver extends WearableListenerService {
             WATERMARK.put(id, p.time);
             NotificationManager nm = context.getSystemService(NotificationManager.class);
             if ("clear".equals(p.kind)) {
-                CallBanner.end(context, id); last = "Đã nhận trạng thái kết thúc."; return;
+                CallBanner.end(context, id); last = "Đã nhận trạng thái kết thúc.";
+                // Not while a call rings, because a new look has files to read.
+                refreshStyle(context);
+                return;
             }
             if ("call".equals(p.kind)) CallBanner.endTryOut();
             if (!nm.areNotificationsEnabled()) { last = "Đã nhận dữ liệu, chưa được phép hiện thông báo."; return; }
@@ -115,9 +142,10 @@ public final class WatchReceiver extends WearableListenerService {
                 return;
             }
             if (p.ringsUntil() <= System.currentTimeMillis()) return;
+            // Off the main thread, if this process has just started.
+            CapStore.current(context.getApplicationContext());
             CallBanner.show(context, id, source, p);
             last = "Đã nhận cuộc gọi.";
-            refreshStyle(context);
         } catch (IllegalArgumentException | SecurityException ignored) {
             last = "Wear OS từ chối đăng thông báo.";
         } catch (Exception ignored) { last = "Bỏ qua sự kiện không hợp lệ."; }

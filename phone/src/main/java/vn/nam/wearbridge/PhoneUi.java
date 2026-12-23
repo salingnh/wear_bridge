@@ -8,9 +8,12 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.CompoundButton;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -103,6 +106,61 @@ final class PhoneUi {
         params.topMargin = Ui.px(a, 12);
         button.setLayoutParams(params);
         return button;
+    }
+
+    /** As wide as its label, for a row with other things. */
+    static Button small(Activity a, LinearLayout row, String label, boolean main, Runnable click) {
+        Button button = main ? primary(a, row, label, click) : secondary(a, row, label, click);
+        button.setTextSize(15);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+        return button;
+    }
+
+    /** One of several choices, of which one is selected. */
+    static TextView choice(Activity a, LinearLayout row, String label, Runnable click) {
+        TextView view = new TextView(a) {
+            @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(info);
+                info.setClassName(RadioButton.class.getName());
+                info.setCheckable(true);
+                info.setChecked(isSelected());
+            }
+
+            @Override public void setSelected(boolean selected) {
+                super.setSelected(selected);
+                setTextColor(a.getColor(selected ? R.color.accent : R.color.text));
+                GradientDrawable frame = new GradientDrawable();
+                frame.setCornerRadius(Ui.px(a, 14));
+                frame.setStroke(Ui.px(a, selected ? 3 : 1), a.getColor(selected ? R.color.accent : R.color.outline));
+                setBackground(frame);
+            }
+        };
+        view.setText(label);
+        view.setTextSize(15);
+        view.setGravity(Gravity.CENTER);
+        view.setMinHeight(Ui.px(a, TARGET));
+        view.setMinWidth(Ui.px(a, TARGET));
+        view.setPadding(Ui.px(a, 12), 0, Ui.px(a, 12), 0);
+        view.setSelected(false);
+        view.setOnClickListener(pressed -> click.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.rightMargin = Ui.px(a, 8);
+        row.addView(view, params);
+        return view;
+    }
+
+    /** A row that scrolls sideways when it is wider than the screen. */
+    static LinearLayout strip(Activity a, LinearLayout box) {
+        LinearLayout row = new LinearLayout(a);
+        // Letters of different fonts have different baselines.
+        row.setBaselineAligned(false);
+        HorizontalScrollView scroller = new HorizontalScrollView(a);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.addView(row);
+        box.addView(scroller, new LinearLayout.LayoutParams(-1, -2));
+        return row;
     }
 
     /** A low-key link to another screen. */
