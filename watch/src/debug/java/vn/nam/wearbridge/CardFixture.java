@@ -73,6 +73,8 @@ public final class CardFixture extends BroadcastReceiver {
                 show(context, message("q2", "Telegram", "Quỳnh", "Ảnh này nữa", now + 1, DemoImage.jpeg(), 6, 4, "", true, reply));
             }
             case "call" -> show(context, new Packet("call", CALL_ID, "Messenger", "Nguyễn Thị Minh Anh", "", now, null, "", "", reply).withRequestResponse());
+            case "call-long" -> show(context, new Packet("call", CALL_ID, "WhatsApp Business", "Nguyễn Hoàng Phương Uyên Trần Thị Thanh Thảo", "", now, null, "", "", reply).withRequestResponse());
+            case "call-short" -> show(context, new Packet("call", CALL_ID, "Zalo", "Lan", "", now, null, "", "", reply).withRequestResponse());
             case "clear" -> show(context, new Packet("clear", CALL_ID, "", "", "", now, null));
             default -> throw new IllegalArgumentException(scene);
         }

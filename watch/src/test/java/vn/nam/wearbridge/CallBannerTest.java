@@ -8,7 +8,12 @@ import android.app.job.JobScheduler;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.inspector.WindowInspector;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.After;
@@ -19,16 +24,20 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
 import org.robolectric.shadows.ShadowSettings;
+import org.robolectric.shadows.ShadowWindowManagerImpl;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 34, manifest = Config.NONE)
+@Config(sdk = 34, manifest = Config.NONE, shadows = CallBannerTest.RefusingWindows.class)
 public final class CallBannerTest {
     private final String node = UUID.randomUUID().toString();
     private final long time = System.currentTimeMillis() - 100;
     private Context context;
+    private CallerBannerService service;
 
     @Before public void setUp() {
         context = RuntimeEnvironment.getApplication();
@@ -39,6 +48,8 @@ public final class CallBannerTest {
     @After public void removeBanner() {
         CallBanner.hide(node + ":call");
         shadowOf(Looper.getMainLooper()).idle();
+        if (CallerBannerService.connected != null) service.onUnbind(null);
+        RefusingWindows.refused = 0;
     }
 
     @Test public void staysOffWithoutPermissionOrOnALockedWatchOrWithoutAName() throws Exception {
@@ -50,6 +61,93 @@ public final class CallBannerTest {
         shadowOf(context.getSystemService(KeyguardManager.class)).setIsDeviceLocked(false);
         assertFalse(ring("", time + 2));
         assertTrue(ring("Lan", time + 3));
+    }
+
+    @Test public void drawsOnceWithWhatIsGrantedAndPrefersTheOverlay() throws Exception {
+        assertEquals(List.of(), CallerWay.granted(false, false));
+        assertEquals(List.of(CallerWay.OVERLAY), CallerWay.granted(true, false));
+        assertEquals(List.of(CallerWay.ACCESSIBILITY), CallerWay.granted(false, true));
+        assertEquals(List.of(CallerWay.OVERLAY, CallerWay.ACCESSIBILITY), CallerWay.granted(true, true));
+        for (boolean overlay : new boolean[]{false, true}) for (boolean on : new boolean[]{false, true}) {
+            grant(overlay, on);
+            boolean drawn = ring("Lan", time + (overlay ? 2 : 0) + (on ? 1 : 0));
+            assertEquals(overlay || on, drawn);
+            assertEquals(overlay ? CallerWay.OVERLAY : on ? CallerWay.ACCESSIBILITY : null, CallBanner.drawing());
+            assertEquals(drawn ? List.of(CallBanner.drawing().windowType) : List.of(), windows());
+            CallBanner.hide(node + ":call");
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(List.of(), windows());
+        }
+    }
+
+    /** Android draws an overlay with FLAG_NOT_TOUCHABLE at 80%, and the call screen shows through it. */
+    @Test public void onlyTheOverlayTakesTouchesAndNeitherTakesFocusOrTouchesOutside() throws Exception {
+        for (boolean overlay : new boolean[]{true, false}) {
+            grant(overlay, !overlay);
+            assertTrue(ring("Lan", time + (overlay ? 0 : 1)));
+            WindowManager.LayoutParams params = (WindowManager.LayoutParams) banners().get(0).getLayoutParams();
+            assertEquals(overlay, (params.flags & WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) == 0);
+            assertNotEquals(0, params.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            assertNotEquals(0, params.flags & WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+            assertEquals(1f, params.alpha, 0);
+        }
+    }
+
+    @Test public void usesTheOtherWayForACallWhenAWindowIsRefused() throws Exception {
+        grant(true, true);
+        RefusingWindows.refused = CallerWay.OVERLAY.windowType;
+        assertTrue(ring("Lan", time));
+        assertEquals(CallerWay.ACCESSIBILITY, CallBanner.drawing());
+        assertEquals(List.of(CallerWay.ACCESSIBILITY.windowType), windows());
+        show(new Packet("clear", "call", "", "", "", time + 1, null));
+        RefusingWindows.refused = 0;
+        assertTrue(ring("Lan", time + 2));
+        assertEquals(CallerWay.OVERLAY, CallBanner.drawing());
+        grant(true, false);
+        show(new Packet("clear", "call", "", "", "", time + 3, null));
+        RefusingWindows.refused = CallerWay.OVERLAY.windowType;
+        assertFalse(ring("Lan", time + 4));
+    }
+
+    @Test public void withdrawingAGrantDuringACallRemovesItsBanner() throws Exception {
+        grant(true, true);
+        assertTrue(ring("Lan", time));
+        grant(false, true);
+        assertEquals(CallerWay.ACCESSIBILITY, CallBanner.drawing());
+        assertEquals(1, windows().size());
+        // A grant that arrives while a name is up waits for the next call.
+        grant(true, true);
+        assertEquals(CallerWay.ACCESSIBILITY, CallBanner.drawing());
+        grant(true, false);
+        assertEquals(CallerWay.OVERLAY, CallBanner.drawing());
+        grant(false, false);
+        assertFalse(CallBanner.visible());
+        assertFalse(CallBanner.waiting());
+        assertEquals(List.of(), windows());
+    }
+
+    @Test public void aRepeatedCallChangesTheTextInPlace() throws Exception {
+        assertTrue(ring("Lan", time));
+        View banner = banners().get(0);
+        assertTrue(ring("Minh Anh", time + 50));
+        assertSame(banner, banners().get(0));
+        assertEquals(1, banners().size());
+        ArrayList<View> name = new ArrayList<>();
+        banner.findViewsWithText(name, "Minh Anh", View.FIND_VIEWS_WITH_TEXT);
+        assertEquals(1, name.size());
+        // The repeat also moves the limit.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(Packet.RING_TTL + 100));
+        assertFalse(CallBanner.visible());
+    }
+
+    /** Only the overlay is covered by the lock screen. The other window must notice the lock itself. */
+    @Test public void accessibilityBannerLeavesWhenTheWatchLocksWithTheScreenOn() throws Exception {
+        grant(false, true);
+        assertTrue(ring("Lan", time));
+        lock(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
+        assertFalse(CallBanner.visible());
+        assertTrue(CallBanner.waiting());
     }
 
     @Test public void leavesWhenTheCallerHangsUpButNotForAnotherCall() throws Exception {
@@ -141,6 +239,38 @@ public final class CallBannerTest {
         assertTrue(service.onStartJob(null));
         show(new Packet("clear", "call", "", "", "", time + 1, null));
         assertFalse(service.onStartJob(null));
+    }
+
+    private void grant(boolean overlay, boolean on) {
+        ShadowSettings.setCanDrawOverlays(overlay);
+        boolean connected = CallerBannerService.connected != null;
+        if (on && !connected) {
+            service = Robolectric.setupService(CallerBannerService.class);
+            service.onServiceConnected();
+        } else if (!on && connected) {
+            service.onUnbind(null);
+        }
+        CallBanner.grantsChanged();
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private static List<View> banners() {
+        return WindowInspector.getGlobalWindowViews().stream().filter(CallerCap.class::isInstance).toList();
+    }
+
+    private static List<Integer> windows() {
+        return banners().stream().map(view -> ((WindowManager.LayoutParams) view.getLayoutParams()).type).toList();
+    }
+
+    /** Refuses one window type, as Android does when a grant has just gone. */
+    @Implements(className = "android.view.WindowManagerImpl", isInAndroidSdk = false)
+    public static final class RefusingWindows extends ShadowWindowManagerImpl {
+        static int refused;
+
+        @Implementation public void addView(View view, ViewGroup.LayoutParams params) {
+            if (((WindowManager.LayoutParams) params).type == refused) throw new WindowManager.BadTokenException("refused");
+            super.addView(view, params);
+        }
     }
 
     private void lock(boolean locked) {

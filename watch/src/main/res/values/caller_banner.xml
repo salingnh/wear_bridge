@@ -1,0 +1,4 @@
+<resources>
+    <string name="caller_banner_label">Wear Bridge: tên người gọi</string>
+    <string name="caller_banner_description">Hiện tên người gọi phía trên màn hình cuộc gọi. Dịch vụ không đọc nội dung màn hình và không ghi thao tác của bạn.</string>
+</resources>

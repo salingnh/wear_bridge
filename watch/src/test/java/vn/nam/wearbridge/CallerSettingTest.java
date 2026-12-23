@@ -1,13 +1,16 @@
 package vn.nam.wearbridge;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.IntentFilter;
-import android.os.Bundle;
-import android.provider.Settings;
+import android.content.pm.ResolveInfo;
+import android.content.pm.ServiceInfo;
 import android.view.View;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.TextView;
 import java.util.ArrayList;
+import java.util.List;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -15,8 +18,8 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
-import org.robolectric.shadows.ShadowPackageManager;
 import org.robolectric.shadows.ShadowSettings;
+import org.robolectric.util.ReflectionHelpers;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -24,56 +27,54 @@ import static org.robolectric.Shadows.shadowOf;
 @Config(sdk = 34, manifest = Config.NONE)
 public final class CallerSettingTest {
     private final Context context = RuntimeEnvironment.getApplication();
-    private WatchActivity activity;
 
     @Before public void setUp() {
-        ShadowSettings.setCanDrawOverlays(false);
+        grant(false, false);
     }
 
-    @Test public void saysWhenItIsOn() throws Exception {
-        ShadowSettings.setCanDrawOverlays(true);
-        assertTrue(row().getText().toString().contains("Đang bật"));
+    @Test public void showsBothWaysTheirStateAndTheOneInUse() {
+        states("Chưa cấp", "Chưa cấp");
+        grant(true, false);
+        states("Đã cấp · Đang dùng", "Chưa cấp");
+        grant(false, true);
+        states("Chưa cấp", "Đã cấp · Đang dùng");
+        grant(true, true);
+        states("Đã cấp · Đang dùng", "Đã cấp · Dự phòng");
     }
 
-    @Test public void doesNotOpenAPageThatCannotGrantIt() throws Exception {
-        assertNoPage();
-        settingsPage("com.google.android.apps.wearable.settings");
-        assertNoPage();
+    private void states(String overlay, String accessibility) {
+        Activity screen = Robolectric.buildActivity(CallerSetupActivity.class).setup().get();
+        assertNotNull(find(screen, "Quyền phủ\n" + overlay));
+        assertNotNull(find(screen, "Trợ năng\n" + accessibility));
     }
 
-    @Test public void opensTheGrantPageWhereOneExists() throws Exception {
-        settingsPage("com.example.settings");
-        TextView row = row();
-        assertTrue(row.getText().toString().contains("Chạm để mở"));
-        row.performClick();
-        var opened = shadowOf(activity).getNextStartedActivity();
-        assertEquals(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, opened.getAction());
-        assertEquals("package:" + context.getPackageName(), opened.getDataString());
+    private void grant(boolean overlay, boolean service) {
+        ShadowSettings.setCanDrawOverlays(overlay);
+        AccessibilityServiceInfo info = new AccessibilityServiceInfo();
+        ResolveInfo resolved = new ResolveInfo();
+        resolved.serviceInfo = new ServiceInfo();
+        resolved.serviceInfo.packageName = context.getPackageName();
+        resolved.serviceInfo.name = CallerBannerService.class.getName();
+        ReflectionHelpers.setField(info, "mResolveInfo", resolved);
+        ReflectionHelpers.setField(info, "mComponentName", new ComponentName(context, CallerBannerService.class));
+        shadowOf(context.getSystemService(AccessibilityManager.class))
+                .setEnabledAccessibilityServiceList(service ? List.of(info) : List.of());
     }
 
-    private void assertNoPage() {
-        TextView row = row();
-        assertTrue(row.getText().toString().contains("không có trang cài đặt"));
-        assertFalse(row.isClickable());
+    private static TextView find(Activity activity, String text) {
+        return texts(activity).stream().filter(view -> view.getText().toString().equals(text)).findFirst().orElse(null);
     }
 
-    private void settingsPage(String app) throws Exception {
-        ShadowPackageManager packages = shadowOf(context.getPackageManager());
-        ComponentName page = new ComponentName(app, app + ".Overlay");
-        packages.addActivityIfNotPresent(page);
-        IntentFilter filter = new IntentFilter(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
-        filter.addCategory("android.intent.category.DEFAULT");
-        filter.addDataScheme("package");
-        packages.addIntentFilterForActivity(page, filter);
+    private static List<TextView> texts(Activity activity) {
+        List<TextView> texts = new ArrayList<>();
+        collect(activity.findViewById(android.R.id.content), texts);
+        return texts;
     }
 
-    private TextView row() {
-        Bundle settings = new Bundle();
-        settings.putBoolean("settings", true);
-        activity = Robolectric.buildActivity(WatchActivity.class).setup(settings).get();
-        ArrayList<View> found = new ArrayList<>();
-        activity.getWindow().getDecorView().findViewsWithText(found, "Tên trên màn gọi", View.FIND_VIEWS_WITH_TEXT);
-        assertEquals(1, found.size());
-        return (TextView) found.get(0);
+    private static void collect(View view, List<TextView> texts) {
+        if (view instanceof TextView text) texts.add(text);
+        if (view instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) collect(group.getChildAt(i), texts);
+        }
     }
 }

@@ -2,5 +2,6 @@
     <application>
         <!-- Only adb shell holds DUMP, so other apps cannot post fixture cards. -->
         <receiver android:name=".CardFixture" android:exported="true" android:permission="android.permission.DUMP"/>
+        <activity android:name=".StandInCallActivity" android:exported="true" android:permission="android.permission.DUMP"/>
     </application>
 </manifest>

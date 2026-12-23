@@ -5,15 +5,12 @@ import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import android.text.format.DateFormat;
 import android.widget.LinearLayout;
@@ -25,7 +22,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public final class WatchActivity extends Activity {
-    private static final String WEAR_SETTINGS = "com.google.android.apps.wearable.settings";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable updateCalls = this::renderCalls;
     private LinearLayout calls;
@@ -69,21 +65,10 @@ public final class WatchActivity extends Activity {
     }
 
     private void callerBanner(LinearLayout box) {
-        boolean on = Settings.canDrawOverlays(this);
-        Intent page = overlayPage();
-        String state = on ? "Đang bật. Tên chỉ hiện khi đồng hồ đã mở khóa."
-                : page == null ? "Đang tắt. Đồng hồ này không có trang cài đặt để bật."
-                : "Đang tắt. Chạm để mở trang cấp quyền.";
-        if (page == null) WatchUi.info(this, box, "Tên trên màn gọi", state);
-        else WatchUi.row(this, box, "Tên trên màn gọi", state, () -> startActivity(page));
-    }
-
-    /** The system page that grants the caller banner, or null when this watch has none. */
-    private Intent overlayPage() {
-        Intent page = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", getPackageName(), null));
-        ComponentName target = page.resolveActivity(getPackageManager());
-        // The Wear OS settings app accepts this intent only to say that the permission is not available.
-        return target == null || WEAR_SETTINGS.equals(target.getPackageName()) ? null : page;
+        List<CallerWay> granted = CallerWay.granted(this);
+        WatchUi.row(this, box, "Tên trên màn gọi",
+                granted.isEmpty() ? "Chưa bật. Chạm để xem cách bật." : "Đang bật bằng " + granted.get(0).label + ".",
+                () -> startActivity(new Intent(this, CallerSetupActivity.class)));
     }
 
     private void showNotifications() {
