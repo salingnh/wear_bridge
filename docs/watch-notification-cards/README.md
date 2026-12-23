@@ -55,6 +55,7 @@ Thẻ cuộc gọi vì vậy là thẻ thường: tên, ứng dụng, **Nhận**
 - Quyền phủ nằm dưới màn hình khóa nên không cần kiểm khóa định kỳ. Trợ năng nằm trên màn hình khóa, nên Wear Bridge kiểm khóa mỗi 250 ms khi đang reo.
 - Hai dải đều đục hoàn toàn. Android chỉ cho cửa sổ phủ đục 80% nếu cửa sổ đó để chạm xuyên qua, nên dải của Quyền phủ tự nhận các chạm trên chính nó. Khi đang reo, chạm hoặc vuốt bắt đầu trên dải này không tới màn hình cuộc gọi. Phần bên dưới dải vẫn nhận chạm. Dải của Trợ năng để chạm xuyên qua.
 - Dịch vụ trợ năng không nhận sự kiện và không đọc nội dung màn hình.
+- Dải phủ 42% chiều cao phía trên, sát viền. Con số nằm ở `CallerCap.COVER`.
 - Watch8 và máy ảo Wear OS 6 không có trang cài đặt để bật Quyền phủ. Trang hệ thống mở ra chỉ báo không có quyền. Trợ năng bật được trên đồng hồ.
 - Tên không hiện khi đồng hồ đang khóa. Mở khóa lúc máy còn reo thì tên hiện, màn hình tắt hoặc khóa lại thì tên ẩn. Phần này đã đo trên máy ảo, chưa đo trên Watch8.
 - Thẻ, nút và dải tên giữ đến khi cuộc gọi kết thúc, tối đa 90 giây. Cuộc gọi đo được reo 38 giây, dài hơn hạn 30 giây trước đây. Giới hạn 90 giây chỉ dùng khi tín hiệu kết thúc bị mất.

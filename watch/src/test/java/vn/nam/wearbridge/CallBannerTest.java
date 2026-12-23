@@ -8,6 +8,7 @@ import android.app.job.JobScheduler;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Looper;
+import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -148,6 +149,15 @@ public final class CallBannerTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
         assertFalse(CallBanner.visible());
         assertTrue(CallBanner.waiting());
+    }
+
+    @Test public void capStaysAboveTheLowerHalfAndInsideTheCircle() {
+        assertTrue(CallerCap.COVER < .5f);
+        Rect watch = new Rect(0, 0, 400, 400);
+        assertEquals(384, CallerCap.width(watch, true, 200));
+        assertEquals(304, CallerCap.width(watch, true, 40 + 40), 1);
+        assertEquals(384, CallerCap.width(watch, false, 0));
+        assertEquals(168, new CallerCap(context, watch).height);
     }
 
     @Test public void leavesWhenTheCallerHangsUpButNotForAnotherCall() throws Exception {

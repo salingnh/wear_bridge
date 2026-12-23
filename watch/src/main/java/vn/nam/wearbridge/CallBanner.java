@@ -111,18 +111,18 @@ final class CallBanner {
             context = context.createWindowContext(display, next.windowType, null);
         }
         WindowManager manager = context.getSystemService(WindowManager.class);
-        CallerCap cap = new CallerCap(context);
+        CallerCap cap = new CallerCap(context, manager.getMaximumWindowMetrics().getBounds());
         cap.set(ringing.call().sender, ringing.call().app);
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
         // Android makes an overlay that lets touches through 20% transparent. So the overlay keeps the touches on
         // the name itself. The controls of the call screen are below it and get theirs either way.
         if (next != CallerWay.OVERLAY) flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        int screen = manager.getMaximumWindowMetrics().getBounds().width();
-        WindowManager.LayoutParams params = new WindowManager.LayoutParams(Math.round(screen * .68f),
-                WindowManager.LayoutParams.WRAP_CONTENT, next.windowType, flags, PixelFormat.TRANSLUCENT);
-        params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        params.y = Math.round(screen * .14f);
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,
+                cap.height, next.windowType, flags, PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.TOP;
+        params.setFitInsetsTypes(0);
+        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         params.setTitle("Wear Bridge caller");
         try {
             manager.addView(cap, params);
