@@ -15,6 +15,10 @@ final class Avatar {
     private static final int[] COLORS = {0xff1f6f5c, 0xff2f5d8a, 0xff7a4a86, 0xff8a4b3c, 0xff6b6224, 0xff3f6b35};
 
     static Icon icon(byte[] image, String name) {
+        return Icon.createWithBitmap(bitmap(image, name));
+    }
+
+    static Bitmap bitmap(byte[] image, String name) {
         Bitmap source = WatchReceiver.decodePreview(image);
         Bitmap bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
@@ -38,7 +42,7 @@ final class Avatar {
             paint.setTextAlign(Paint.Align.CENTER);
             canvas.drawText(initial(name), SIZE / 2f, SIZE / 2f - (paint.ascent() + paint.descent()) / 2, paint);
         }
-        return Icon.createWithBitmap(bitmap);
+        return bitmap;
     }
 
     /** Vietnamese given names come last, so "Nguyễn Minh Anh" becomes A. */

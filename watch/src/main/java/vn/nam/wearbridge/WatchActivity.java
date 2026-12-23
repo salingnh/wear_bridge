@@ -15,10 +15,13 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
+import android.text.format.DateFormat;
 import android.widget.LinearLayout;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 public final class WatchActivity extends Activity {
@@ -86,34 +89,42 @@ public final class WatchActivity extends Activity {
     private void showNotifications() {
         settings = false;
         LinearLayout box = WatchUi.screen(this);
-        WatchUi.heading(this, box, "Thông báo");
         calls = new LinearLayout(this);
         calls.setOrientation(LinearLayout.VERTICAL);
         box.addView(calls, new LinearLayout.LayoutParams(-1, -2));
-        var sources = MessageInbox.sources(System.currentTimeMillis());
-        for (var source : sources.entrySet()) {
-            Packet latest = source.getValue().packet();
+        WatchUi.heading(this, box, "Tin gần đây");
+        if (!manager().areNotificationsEnabled()) notificationPermission(box);
+        Set<String> shown = new HashSet<>();
+        for (MessageInbox.Entry entry : MessageInbox.conversations(System.currentTimeMillis())) {
+            shown.add(MessageInbox.tag(entry.thread()));
+            Packet latest = entry.packet();
+            boolean group = !latest.direct && !latest.conversation.isEmpty();
             String body = latest.text.isEmpty() ? "Ảnh xem trước" : latest.text;
-            if (!latest.sender.isEmpty()) body = latest.sender + ": " + body;
-            WatchUi.row(this, box, source.getKey().isEmpty() ? "Tin nhắn" : source.getKey(),
-                    Packet.crop(body, 64), () -> startActivity(MessageInbox.open(this, source.getKey())));
+            message(box, latest.avatar, group ? latest.conversation : latest.sender,
+                    group && !latest.sender.isEmpty() ? latest.sender + ": " + body : body, latest.app, latest.time,
+                    () -> startActivity(MessageInbox.open(this, latest.app, entry.thread())));
         }
-        boolean empty = sources.isEmpty();
         for (StatusBarNotification active : manager().getActiveNotifications()) {
             // Cards can outlive the messages in memory when Wear OS stops this process.
-            if (!MessageInbox.isCard(active)) continue;
-            Notification notification = active.getNotification();
-            String app = MessageInbox.app(notification);
-            if (sources.containsKey(app)) continue;
-            empty = false;
-            String text = notification.extras.getCharSequence(Notification.EXTRA_TEXT, "").toString();
-            WatchUi.row(this, box, app, text.isEmpty() ? "Ảnh xem trước" : text,
-                    () -> open(MessageInbox.open(notification)));
+            if (!MessageInbox.isCard(active) || !shown.add(active.getTag())) continue;
+            Notification card = active.getNotification();
+            String app = MessageInbox.app(card), suffix = " · " + app;
+            String title = card.extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE, "").toString();
+            message(box, null, title.endsWith(suffix) ? title.substring(0, title.length() - suffix.length()) : title,
+                    card.extras.getCharSequence(Notification.EXTRA_TEXT, "").toString(), app, card.when,
+                    () -> open(MessageInbox.open(card)));
         }
-        if (!manager().areNotificationsEnabled()) notificationPermission(box);
-        else if (empty) WatchUi.caption(this, box, "Chưa có tin nào. Tin mới từ điện thoại sẽ hiện ở đây trong 5 phút.");
-        WatchUi.row(this, box, "Cài đặt", "", this::showSettings);
+        if (shown.isEmpty() && manager().areNotificationsEnabled()) {
+            WatchUi.caption(this, box, "Chưa có tin nào. Tin mới từ điện thoại sẽ hiện ở đây trong 5 phút.");
+        }
+        WatchUi.settingsButton(this, box, this::showSettings);
         renderCalls();
+    }
+
+    private void message(LinearLayout box, byte[] avatar, String sender, String body, String app, long time, Runnable open) {
+        String source = app.isEmpty() ? "Tin nhắn" : app, at = DateFormat.format("HH:mm", time).toString();
+        WatchUi.message(this, box, avatar, sender.isEmpty() ? source : sender, body,
+                sender.isEmpty() ? at : source + " · " + at, open);
     }
 
     private NotificationManager manager() {
@@ -132,13 +143,13 @@ public final class WatchActivity extends Activity {
                 .map(entry -> entry.getTag() + ":" + entry.getNotification().when).collect(Collectors.toList());
         if (!keys.equals(calls.getTag())) {
             calls.removeAllViews();
+            if (!active.isEmpty()) WatchUi.heading(this, calls, "Cuộc gọi đến");
             for (StatusBarNotification entry : active) {
                 Notification call = entry.getNotification();
                 String name = call.extras.getCharSequence(Notification.EXTRA_TITLE, "Cuộc gọi đến").toString();
                 String app = CallCard.app(call);
-                String title = name.equals("Cuộc gọi đến") ? name : name + " đang gọi";
-                WatchUi.row(this, calls, title, app,
-                        () -> open(call.contentIntent));
+                WatchUi.call(this, calls, name.equals("Cuộc gọi đến") ? app : name,
+                        name.equals("Cuộc gọi đến") ? "Đang gọi" : app + " · Đang gọi", () -> open(call.contentIntent));
             }
             calls.setTag(keys);
         }

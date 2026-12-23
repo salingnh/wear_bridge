@@ -44,6 +44,21 @@ public final class WatchScreensTest {
         assertTrue(containing(off, "Hiện thông báo").getText().toString().contains("Đang tắt"));
     }
 
+    @Test public void settingsLookDifferentFromTheHistory() throws Exception {
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager.class)).setNotificationsEnabled(true);
+        String thread = java.util.UUID.randomUUID().toString();
+        WatchReceiver.show(RuntimeEnvironment.getApplication(), "settings-node", new Packet("msg", "s1", "Zalo", "Lan", "Chào",
+                System.currentTimeMillis() - 50, null, "", thread).withConversation(thread, "", true).encode());
+        Activity home = list();
+        TextView row = containing(home, "Lan\nChào\nZalo · ");
+        assertNotNull(row.getCompoundDrawablesRelative()[0]);
+        ArrayList<View> settings = new ArrayList<>();
+        home.findViewById(android.R.id.content).findViewsWithText(settings, "Cài đặt", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+        assertTrue(settings.get(0) instanceof android.widget.ImageButton);
+        settings.get(0).performClick();
+        assertNotNull(containing(home, "Ưu tiên tin nhắn"));
+    }
+
     private static Activity list() {
         return Robolectric.buildActivity(WatchActivity.class).setup().get();
     }

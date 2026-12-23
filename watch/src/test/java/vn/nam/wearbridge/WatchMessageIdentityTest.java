@@ -211,27 +211,30 @@ public final class WatchMessageIdentityTest {
         }
     }
 
-    @Test public void appListAsksWhichChatBeforeOfferingItsReply() throws Exception {
-        String firstToken = UUID.randomUUID().toString();
-        String secondToken = UUID.randomUUID().toString();
+    @Test public void aHistoryRowOpensOnlyItsOwnChatWithItsReply() throws Exception {
         String secondScope = UUID.randomUUID().toString();
-        show(message("first", time, null, firstToken).withConversation("", "Nhóm một", false));
-        show(new Packet("msg", "second", testApp, "Fixture", "Khác", time + 1, null, secondToken, secondScope)
+        show(message("first", time, null, UUID.randomUUID().toString()).withConversation("", "Nhóm một", false));
+        show(new Packet("msg", "second", testApp, "Fixture", "Khác", time + 1, null, UUID.randomUUID().toString(), secondScope)
                 .withConversation("", "Nhóm hai", false));
         assertEquals(2, messageCards());
         assertNotEquals(inbox().get(0).reply().actionIntent, inbox().get(1).reply().actionIntent);
-        Intent intent = MessageInbox.open(context, testApp);
-        try (var controller = Robolectric.buildActivity(InboxActivity.class, intent).setup()) {
-            View root = controller.get().findViewById(android.R.id.content);
-            assertFalse(labels(root).contains("Trả lời"));
-            findText(root, "Nhóm một\nText").performClick();
-            assertTrue(labels(root).contains("Trả lời"));
-            assertFalse(labels(root).contains("Khác"));
+        try (var home = Robolectric.buildActivity(WatchActivity.class).setup()) {
+            View root = home.get().findViewById(android.R.id.content);
+            String row = labels(root).stream().filter(label -> label.startsWith("Nhóm một\nFixture: Text\n" + testApp + " · "))
+                    .findFirst().orElseThrow();
+            findText(root, row).performClick();
+            Intent opened = shadowOf(home.get()).getNextStartedActivity();
+            try (var controller = Robolectric.buildActivity(InboxActivity.class, opened).setup()) {
+                List<String> shown = labels(controller.get().findViewById(android.R.id.content));
+                assertTrue(shown.contains("Nhóm một"));
+                assertTrue(shown.contains("Trả lời"));
+                assertFalse(shown.contains("Khác"));
+            }
         }
     }
 
     @Test public void rc15SnapshotStillShowsBothRowsAndOpensOnlyItsStoredPhoto() {
-        Intent intent = MessageInbox.open(context, testApp);
+        Intent intent = MessageInbox.open(context, testApp, null);
         Packet photo = message("legacy", time, DemoImage.jpeg(), "");
         MessageActivity.putDetails(intent, photo);
         var history = new ArrayList<Bundle>();

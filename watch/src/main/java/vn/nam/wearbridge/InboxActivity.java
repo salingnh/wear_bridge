@@ -34,7 +34,6 @@ public final class InboxActivity extends Activity {
     private Thread thumbnailWorker;
     private String app;
     private String selected;
-    private boolean chooser;
     private final Map<String, List<Row>> threads = new LinkedHashMap<>();
 
     @Override protected void onCreate(Bundle state) {
@@ -68,24 +67,10 @@ public final class InboxActivity extends Activity {
             finish();
             return;
         }
-        chooser = threads.size() > 1;
-        selected = state == null ? null : state.getString("thread");
-        if (selected == null && threads.size() == 1) selected = threads.keySet().iterator().next();
+        // Cards from before rc.29 can lack the conversation.
+        selected = getIntent().getData() == null ? null : getIntent().getData().getFragment();
+        if (selected == null && !threads.isEmpty()) selected = threads.keySet().iterator().next();
         render();
-    }
-
-    @Override protected void onSaveInstanceState(Bundle state) {
-        super.onSaveInstanceState(state);
-        state.putString("thread", selected);
-    }
-
-    @Override public void onBackPressed() {
-        if (chooser && selected != null) {
-            selected = null;
-            render();
-            return;
-        }
-        super.onBackPressed();
     }
 
     private void render() {
@@ -94,16 +79,7 @@ public final class InboxActivity extends Activity {
         List<Row> rows = threads.get(selected);
         if (rows == null) {
             WatchUi.heading(this, box, app.isEmpty() ? "Tin nhắn" : app);
-            if (threads.isEmpty()) WatchUi.expired(this, box);
-            for (var thread : threads.entrySet()) {
-                Row latest = thread.getValue().get(0);
-                String label = !latest.direct && latest.conversation.isEmpty() && !latest.sender.isEmpty()
-                        ? latest.sender + " · " + destination(latest) : destination(latest);
-                WatchUi.row(this, box, label, Packet.crop(summary(latest), 70), () -> {
-                    selected = thread.getKey();
-                    render();
-                });
-            }
+            WatchUi.expired(this, box);
             return;
         }
         Row latest = rows.get(0);
@@ -134,10 +110,6 @@ public final class InboxActivity extends Activity {
             String thread = selected;
             WatchUi.action(this, box, "Trả lời", WatchUi.MINT, () -> promptReply(thread, latest));
         }
-        if (chooser) WatchUi.row(this, box, "Các cuộc trò chuyện", "", () -> {
-            selected = null;
-            render();
-        });
     }
 
     private void loadThumbnails(List<Thumbnail> thumbnails) {
@@ -180,10 +152,6 @@ public final class InboxActivity extends Activity {
         if (!row.conversation.isEmpty()) return row.conversation;
         if (row.direct && !row.sender.isEmpty()) return row.sender;
         return "Cuộc trò chuyện";
-    }
-
-    private static String summary(Row row) {
-        return row.text.isEmpty() && row.photo != null ? "Ảnh xem trước" : row.text;
     }
 
     private boolean canReply(String thread, Notification.Action reply) {

@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.service.notification.StatusBarNotification;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -41,10 +42,11 @@ final class MessageInbox {
         return entry == null || entry.packet().expires() <= now ? null : entry.packet().jpeg;
     }
 
-    static synchronized Map<String, Entry> sources(long now) {
+    /** The newest message of each conversation, newest first. */
+    static synchronized Collection<Entry> conversations(long now) {
         Map<String, Entry> latest = new LinkedHashMap<>();
-        for (Entry entry : recent(now)) latest.putIfAbsent(entry.packet().app, entry);
-        return latest;
+        for (Entry entry : recent(now)) latest.putIfAbsent(entry.thread(), entry);
+        return latest.values();
     }
 
     private static List<Entry> recent(long now) {
@@ -56,8 +58,9 @@ final class MessageInbox {
         return entries;
     }
 
-    static Intent open(Context context, String app) {
-        return new Intent(context, InboxActivity.class).setData(Uri.fromParts("wearbridge-inbox", app, null));
+    /** Each chat needs its own link, or a newer chat would replace the messages of an older one. */
+    static Intent open(Context context, String app, String thread) {
+        return new Intent(context, InboxActivity.class).setData(Uri.fromParts("wearbridge-inbox", app, thread));
     }
 
     static synchronized void post(Context context, NotificationManager manager, String node, Packet packet,
@@ -131,9 +134,7 @@ final class MessageInbox {
         Packet visible = latest.packet();
         String channel = active != null ? active.getChannelId()
                 : WatchReceiver.priorityMessages(context) ? WatchReceiver.MSG_HIGH : WatchReceiver.MSG;
-        Intent detail = open(context, visible.app);
-        // Each chat needs its own PendingIntent, or a newer chat would replace the messages of an older one.
-        detail.setData(Uri.fromParts("wearbridge-inbox", visible.app, latest.thread()));
+        Intent detail = open(context, visible.app, latest.thread());
         MessageActivity.putDetails(detail, visible);
         putHistory(detail, thread);
         Notification hidden = new Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_bridge)

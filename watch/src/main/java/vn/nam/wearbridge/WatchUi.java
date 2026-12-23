@@ -3,6 +3,8 @@ package vn.nam.wearbridge;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.SpannableString;
@@ -10,8 +12,10 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.CompoundButton;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -22,6 +26,7 @@ final class WatchUi {
     /** Accent of the cards that Wear OS draws. */
     static final int CARD = 0xff92e8cb;
     private static final int BACKGROUND = 0xff0a1d19;
+    private static final int OUTLINE = 0xff7d938b;
     static final int SURFACE = 0xff173831;
     static final int TEXT = 0xfffff4e3;
     static final int MUTED = 0xffc4d6ce;
@@ -110,6 +115,61 @@ final class WatchUi {
             button.setText(titled(title, detail));
         }
         return button;
+    }
+
+    /** One conversation of the history: who, what and when, with the sender's picture. */
+    static void message(Activity activity, LinearLayout box, byte[] avatar, String sender, String body, String meta,
+            Runnable click) {
+        Button row = row(activity, box, brief(sender, 24), body.isEmpty() ? meta : brief(body, 30) + "\n" + meta, click);
+        row.setContentDescription(sender + "\n" + body + "\n" + meta);
+        BitmapDrawable picture = new BitmapDrawable(activity.getResources(), Avatar.bitmap(avatar, sender));
+        int size = Ui.px(activity, 32);
+        picture.setBounds(0, 0, size, size);
+        row.setCompoundDrawablesRelative(picture, null, null, null);
+        row.setCompoundDrawablePadding(Ui.px(activity, 10));
+        row.setPadding(Ui.px(activity, 10), Ui.px(activity, 7), Ui.px(activity, 8), Ui.px(activity, 7));
+    }
+
+    /** At most about two lines of a row, so that more than one conversation fits on the screen. */
+    private static String brief(String text, int limit) {
+        String line = text.replace('\n', ' ');
+        return line.length() <= limit ? line : Packet.crop(line, limit - 1).trim() + "…";
+    }
+
+    /** A ringing call, outlined and with a handset so that it stands out from the messages below. */
+    static void call(Activity activity, LinearLayout box, String caller, String detail, Runnable click) {
+        Button row = row(activity, box, caller, detail, click);
+        GradientDrawable shape = rounded(activity, SURFACE);
+        shape.setStroke(Ui.px(activity, 2), MINT);
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x42658179), shape, null));
+        Drawable handset = activity.getDrawable(R.drawable.ic_call);
+        int size = Ui.px(activity, 24);
+        handset.setBounds(0, 0, size, size);
+        row.setCompoundDrawablesRelative(handset, null, null, null);
+        row.setCompoundDrawablePadding(Ui.px(activity, 12));
+    }
+
+    /** The way to the settings. A line and a round outlined icon keep it apart from the filled history rows. */
+    static void settingsButton(Activity activity, LinearLayout box, Runnable click) {
+        View line = new View(activity);
+        line.setBackgroundColor(OUTLINE);
+        LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(Ui.px(activity, 64), Ui.px(activity, 1));
+        rule.topMargin = Ui.px(activity, 16);
+        rule.bottomMargin = Ui.px(activity, 12);
+        box.addView(line, rule);
+        ImageButton button = new ImageButton(activity);
+        button.setImageResource(R.drawable.ic_settings);
+        button.setContentDescription("Cài đặt");
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(BACKGROUND);
+        circle.setStroke(Ui.px(activity, 2), OUTLINE);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x42658179), circle, null));
+        button.setOnClickListener(view -> click.run());
+        box.addView(button, new LinearLayout.LayoutParams(Ui.px(activity, 48), Ui.px(activity, 48)));
+        TextView label = label(activity, box, "Cài đặt", 13, true);
+        label.setGravity(Gravity.CENTER);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
     /** Looks like a row but only states something. */
