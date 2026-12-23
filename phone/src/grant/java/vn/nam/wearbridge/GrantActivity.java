@@ -203,8 +203,8 @@ public final class GrantActivity extends Activity {
                 : "Đồng hồ cho biết Wear Bridge đã có quyền này từ trước. Không có gì bị thay đổi.");
         PhoneUi.section(this, box, "Việc nên làm bây giờ");
         LinearLayout after = card(box);
-        PhoneUi.paragraph(this, after, "**Tắt Gỡ lỗi không dây** trên đồng hồ. Quyền vừa bật vẫn giữ.");
-        PhoneUi.paragraph(this, after, "Đồng hồ còn giữ **Wear Bridge** trong danh sách thiết bị đã ghép nối ở trang Gỡ lỗi không dây, "
+        PhoneUi.paragraph(this, after, "**Tắt Gỡ lỗi không dây** trên đồng hồ. Quyền phủ vẫn giữ.");
+        PhoneUi.paragraph(this, after, "Đồng hồ còn giữ mục **WearBridge** trong danh sách thiết bị đã ghép nối ở trang Gỡ lỗi không dây, "
                 + "cho đến khi bạn xóa ở đó. Khóa kết nối trên điện thoại bị bỏ khi bạn đóng màn này, nên mục đó không dùng lại được.");
         PhoneUi.paragraph(this, box, "Để xem thử, mở Wear Bridge trên đồng hồ, chọn **Cài đặt → Tên trên màn gọi**.");
         PhoneUi.primary(this, box, "Xong", this::finish);
@@ -240,7 +240,7 @@ public final class GrantActivity extends Activity {
             case NOT_PAIRED -> "Đồng hồ không còn nhận ghép nối này. Mở lại Ghép nối thiết bị mới và nhập mã mới.";
             case LOST -> "Mất kết nối giữa chừng. Bật sáng màn hình đồng hồ rồi thử lại.";
             case NOT_WATCH -> "Thiết bị này không phải đồng hồ. Wear Bridge không thay đổi gì trên đó. "
-                    + "Nếu muốn, xóa Wear Bridge khỏi danh sách thiết bị đã ghép nối của nó.";
+                    + "Nếu muốn, xóa mục WearBridge khỏi danh sách thiết bị đã ghép nối của nó.";
             case NOT_INSTALLED -> "Đồng hồ này chưa cài Wear Bridge. Cài Wear Bridge trên đồng hồ rồi thử lại.";
             case REFUSED -> "Đồng hồ không cho bật quyền này. Hãy dùng cách Trợ năng, bật ngay trên đồng hồ.";
         };

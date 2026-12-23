@@ -12,7 +12,7 @@ final class OverlayGrant {
     static String[] privacy() {
         return new String[]{"Bật quyền từ điện thoại",
                 "Màn Bật quyền từ điện thoại cần quyền truy cập mạng và quyền xem trạng thái mạng. Chỉ khi bạn mở màn đó, Wear Bridge tìm đồng hồ trong mạng Wi-Fi của bạn, rồi khi bạn nhập mã và bấm nút, kết nối thẳng tới đồng hồ qua Gỡ lỗi không dây của Android. Wear Bridge không dùng hai quyền này cho việc nào khác và không kết nối tới máy chủ nào.",
-                "Qua kết nối đó, Wear Bridge kiểm tra thiết bị là đồng hồ có cài Wear Bridge, bật quyền hiển thị trên ứng dụng khác cho Wear Bridge, đọc lại kết quả rồi ngắt. Địa chỉ và mã ghép nối không được lưu. Khóa kết nối chỉ nằm trong bộ nhớ tạm và mất khi bạn đóng màn. Đồng hồ giữ tên Wear Bridge trong danh sách thiết bị đã ghép nối cho đến khi bạn xóa ở đó."};
+                "Qua kết nối đó, Wear Bridge kiểm tra thiết bị là đồng hồ có cài Wear Bridge, bật quyền hiển thị trên ứng dụng khác cho Wear Bridge, đọc lại kết quả rồi ngắt. Địa chỉ và mã ghép nối không được lưu. Khóa kết nối chỉ nằm trong bộ nhớ tạm và mất khi bạn đóng màn. Đồng hồ giữ tên WearBridge trong danh sách thiết bị đã ghép nối cho đến khi bạn xóa ở đó."};
     }
 
     static void open(Activity activity) {

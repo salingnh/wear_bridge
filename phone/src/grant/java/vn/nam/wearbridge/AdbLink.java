@@ -45,8 +45,8 @@ import org.bouncycastle.asn1.x509.V3TBSCertificateGenerator;
  * There is one for the process, because the library keeps the first one it gets.
  */
 final class AdbLink implements WatchGrant.Link {
-    /** The watch lists the phone under this name. */
-    private static final String NAME = "Wear Bridge";
+    /** The watch lists the phone under this name. It cuts a name at the first space. */
+    private static final String NAME = "WearBridge";
     private static final int REACH = 5_000, TALK = 15_000, ANSWER = 8_000, QUIET = 400, LONGEST_ANSWER = 8_192;
     /** Tells whether an address is in the Wi-Fi network of the phone. */
     private final Predicate<Endpoint> sameNetwork;
