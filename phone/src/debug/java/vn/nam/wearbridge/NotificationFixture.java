@@ -84,7 +84,9 @@ public final class NotificationFixture extends BroadcastReceiver {
                 new Intent(context, NotificationFixture.class).setAction(END), PendingIntent.FLAG_IMMUTABLE);
         Person caller = new Person.Builder().setName("Lan · Liên hệ thử").setImportant(true).build();
         Notification.Builder builder = builder(context).setCategory(Notification.CATEGORY_CALL)
-                .setContentTitle(caller.getName()).setContentText("Cuộc gọi đến").setTimeoutAfter(Packet.CALL_TTL);
+                .setContentTitle(caller.getName()).setContentText("Cuộc gọi đến").setTimeoutAfter(Packet.CALL_TTL)
+                // WhatsApp rings with an ongoing group summary.
+                .setOngoing(true).setGroup("fixture_call").setGroupSummary(true);
         if (Build.VERSION.SDK_INT >= 31) builder.setStyle(Notification.CallStyle.forIncomingCall(caller, end, end));
         return builder.build();
     }

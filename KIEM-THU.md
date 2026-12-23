@@ -99,6 +99,8 @@ NAVER BAND, Instagram DM, NAVER WORKS và JANDI dành cho đợt sau.
 Cài cùng phiên bản trên điện thoại và đồng hồ. Nếu đồng hồ không có kết quả sau khi bấm nút cuộc gọi hoặc gửi câu trả lời, mở Wear Bridge trên S24 và bấm **Làm mới trạng thái**. Ghi dòng thao tác cuối để phân biệt chưa tới điện thoại, thông báo đã hết hiệu lực, và điện thoại đã chuyển thao tác cho ứng dụng gốc. Dùng một cuộc gọi hoặc tin thử mỗi lần.
 
 
+- Gọi WhatsApp đến S24. Kiểm đồng hồ có thẻ cuộc gọi mang tên người gọi và nút **Nhận**, **Từ chối**. Thử lần lượt: cúp từ đầu gọi, từ chối trên S24, nhận trên S24, và gọi đi. Thẻ và dải tên phải mất khi hết reo. Cuộc gọi đi không được làm đồng hồ báo. Lặp lại với WhatsApp Business nếu có. Làm đủ các bước này với Zalo và Telegram.
+- Sau một cuộc gọi WhatsApp nhỡ, tin báo nhỡ có thẻ riêng. Trả lời trên thẻ đó đi theo nút của chính tin báo nhỡ.
 - Với từng nguồn đã bật, cho cuộc gọi reo. Trong **thẻ Wear Bridge**, ghi có hai nút hay chỉ có cảnh báo. Thử **Nhận** và **Từ chối** bằng hai lượt gọi riêng. Đối chiếu phía gọi để xác nhận kết nối hoặc từ chối thật. Dòng “Điện thoại đã chuyển thao tác” chỉ xác nhận thao tác đã được gửi cho ứng dụng gốc.
 - Trên S24 chạy Android 16 trở lên, mở Wear Bridge trên S24, để màn hình sáng và thử **Nhận** từ Watch8. Thử lại khi khóa S24 để ghi riêng hành vi. Nếu điện thoại báo đã chuyển thao tác mà phía gọi vẫn reo, thao tác chưa được xác nhận.
 - Cho đầu gọi cúp trước, sau đó thử thao tác còn mở nếu có. Kiểm thẻ được gỡ và thao tác cũ không ảnh hưởng cuộc gọi tiếp theo.
@@ -132,6 +134,39 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 ./gradlew :phone:assembleDebug :watch:assembleDebug :phone:testDebugUnitTest :phone:lintDebug :watch:lintDebug
 ```
+
+### Ghi nhận dạng cuộc gọi (chỉ bản debug)
+
+Bản debug của điện thoại ghi một dòng cho mỗi thông báo cuộc gọi, cuộc gọi nhỡ, dịch vụ chạy nền hoặc toàn màn hình của mọi nguồn trong Wear Bridge, kể cả nguồn đang tắt. Dòng này chỉ có tên nguồn, đúng/sai và loại, không có tên người, nội dung, số hay mã. Bản release không có phần ghi này. Mỗi ứng dụng gọi thử một cuộc, để reo vài giây rồi cúp, sau đó đọc:
+
+```bash
+adb -s <serial-điện-thoại> logcat -d -v time -s WearBridgeCall:I
+```
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `enabled`, `relay` | Nguồn đang bật, và được phép chuyển sang đồng hồ |
+| `summary` | Thông báo mang cờ tóm tắt nhóm |
+| `category` | `call`, `missed_call`, `other` hoặc `none` |
+| `type` | Loại `CallStyle`: `incoming`, `ongoing`, `screening`, hoặc `none` nếu không phải `CallStyle` |
+| `person`, `personName` | Có người gọi, và người gọi có tên |
+| `answer`, `decline` | `CallStyle` có thao tác nhận, từ chối |
+| `actions`, `fullScreen`, `service` | Số nút (`none`, `one`, `two`, `more`), có toàn màn hình, thuộc dịch vụ chạy nền |
+| `titleIsApp` | Tiêu đề chỉ là tên ứng dụng |
+| `incoming`, `named` | Wear Bridge coi đây là cuộc gọi đang reo, và tìm được tên |
+| `reason` | Lý do, xem dưới |
+
+| `reason` | Ý nghĩa |
+| --- | --- |
+| `matched` | Đã nhận là cuộc gọi đến |
+| `source_off` | Nguồn đang tắt trong Wear Bridge |
+| `type_ongoing`, `type_screening`, `type_other` | `CallStyle` nhưng không phải cuộc gọi đến |
+| `missed_call` | Cuộc gọi nhỡ |
+| `summary_without_type` | Tóm tắt nhóm không khai báo loại cuộc gọi |
+| `needs_call_type` | WhatsApp, Telegram, Viber, KakaoTalk: không phải `CallStyle` |
+| `text_ended_or_outgoing` | Chữ cho biết đã nhỡ, đã kết thúc hoặc gọi đi |
+| `no_call_category` | Không có category cuộc gọi |
+| `no_incoming_text` | Zalo: chữ không cho biết đang reo |
 
 ### Thẻ cuộc trò chuyện trên Watch8
 

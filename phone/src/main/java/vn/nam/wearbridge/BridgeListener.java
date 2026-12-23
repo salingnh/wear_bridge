@@ -16,6 +16,7 @@ import android.text.TextUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -37,10 +38,20 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class BridgeListener extends NotificationListenerService {
     static final int PENDING_IMAGES = 2;
     private static final int MAX_UNSEEN = 7;
+    private static final Pattern GENERIC_CALL = Pattern.compile("cuộc gọi|gọi thoại|gọi video|gọi nhỡ"
+            + "|\\b(incoming|missed|ongoing|outgoing|voice|video|audio|group|whatsapp|telegram|zalo|viber|messenger)\\b.*\\bcall\\b"
+            + "|^(in call|call ended|phone|_+)$"
+            + "|수신 전화|음성 ?통화|영상 ?통화|보이스톡|페이스톡");
+    /** Zalo's own texts while a call rings. Its other call states say "Đang gọi..." or "Calling...". */
+    private static final Pattern ZALO_RINGING = Pattern.compile("đang gọi (video )?đến|incoming (voice|video) call");
+    private static final Pattern ZALO_GROUP = Pattern.compile("cuộc gọi nhóm|group call");
+    private static final Pattern ZALO_INVITE = Pattern.compile("(.+) (mời bạn vào|invites you to join)");
     private static volatile BridgeListener connected;
     // Admit ordinary posts separately so bursts cannot fill slots needed by removals and replies.
     private final Semaphore pendingPosts = new Semaphore(24);
@@ -177,7 +188,6 @@ public final class BridgeListener extends NotificationListenerService {
             if (source == null || source == PhoneState.Source.FIXTURE) return null;
             Notification notification = sbn.getNotification();
             if (notification == null || notification.extras == null
-                    || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0
                     || notification.extras.getInt(Notification.EXTRA_CALL_TYPE)
                             != Notification.CallStyle.CALL_TYPE_INCOMING) return null;
             Bundle extras = notification.extras;
@@ -218,6 +228,7 @@ public final class BridgeListener extends NotificationListenerService {
         volatile Conversation conversation = new Conversation();
         String conversationKey;
         String title;
+        boolean missedCall;
         final Map<MessageSlot, Runnable> pendingPreviews = new HashMap<>();
 
         long now() { return conversation.now(); }
@@ -329,8 +340,11 @@ public final class BridgeListener extends NotificationListenerService {
         if (sbn == null || session == null) return;
         PhoneState.Source source = PhoneState.Source.from(sbn.getPackageName());
         boolean fixture = NotificationFixture.matches(this, sbn);
-        if (!allowed(source, fixture)) return;
         Notification notification = sbn.getNotification();
+        if (!allowed(source, fixture)) {
+            if (source != null) CallLog.log(this, source, notification, false, false);
+            return;
+        }
         if (notification == null) return;
         boolean ordinary = source != PhoneState.Source.PHONE
                 && !Notification.CATEGORY_CALL.equals(notification.category) && notification.fullScreenIntent == null;
@@ -427,10 +441,8 @@ public final class BridgeListener extends NotificationListenerService {
     private void handle(StatusBarNotification sbn, PhoneState.Source source, boolean fixture, Object session,
             long admittedAtOverload) {
         Notification notification = sbn.getNotification();
-        if (notification == null || notification.extras == null
-                || (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+        if (notification == null || notification.extras == null) return;
         Bundle extras = notification.extras;
-        State state = items.computeIfAbsent(sbn.getKey(), key -> new State());
         String title = Packet.crop(extras.getCharSequence(Notification.EXTRA_TITLE), 120);
         String body = Packet.crop(extras.getCharSequence(Notification.EXTRA_TEXT), 500);
         if (body.isEmpty()) body = Packet.crop(extras.getCharSequence(Notification.EXTRA_BIG_TEXT), 500);
@@ -444,10 +456,22 @@ public final class BridgeListener extends NotificationListenerService {
                 || !announcedCaller.isEmpty();
         boolean callEvent = callCategory || callType != 0;
         boolean incoming = (Build.VERSION.SDK_INT >= 34 && callType == Notification.CallStyle.CALL_TYPE_INCOMING)
-                || (allowLegacyCallDetection && callType == 0 && (callCategory || (source != PhoneState.Source.SMS
+                || (source == PhoneState.Source.ZALO && callType == 0
+                        // Zalo uses the call category for outgoing and answered calls too, so the text must say it rings.
+                        && (callCategory || notification.fullScreenIntent != null)
+                        && (zaloRinging(title, body) || incomingText && !nonIncoming(callText)))
+                || (allowLegacyCallDetection && source != PhoneState.Source.ZALO && callType == 0
+                        && (callCategory || (source != PhoneState.Source.SMS
                         && source != PhoneState.Source.FACEBOOK && incomingText
                         && notification.fullScreenIntent != null))
                         && !nonIncoming(callText));
+        boolean summary = (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
+        // A summary is a call only if the source says so. WhatsApp rings with one.
+        if (summary && callType == 0) incoming = false;
+        if (!incoming) CallLog.log(this, source, notification, false, false);
+        State posted = items.get(sbn.getKey());
+        if (summary && callType == 0 && (posted == null || !posted.ringing)) return;
+        State state = items.computeIfAbsent(sbn.getKey(), key -> new State());
         if (incoming) {
             Object person = Build.VERSION.SDK_INT >= 34 ? extras.get(Notification.EXTRA_CALL_PERSON) : null;
             String caller = person instanceof Person ? Packet.crop(((Person) person).getName(), 120) : "";
@@ -455,9 +479,12 @@ public final class BridgeListener extends NotificationListenerService {
             if (allowLegacyCallDetection && caller.isEmpty() && !title.equalsIgnoreCase(source.label)
                     && !genericCallTitle(title)) caller = title;
             CallActions sourceActions = CallActions.from(sbn);
-            if (source == PhoneState.Source.MESSENGER && sourceActions != null) {
-                caller = messengerCaller(sourceActions, title);
+            if (source.requiresExplicitIncomingCall() || source == PhoneState.Source.ZALO
+                    || source == PhoneState.Source.MESSENGER && sourceActions != null) {
+                caller = callerName(caller, title);
+                if (caller.isEmpty() && source == PhoneState.Source.ZALO) caller = zaloInviter(body);
             }
+            CallLog.log(this, source, notification, true, !caller.isEmpty());
             PhoneState.lastProbe = source.label + " · Cuộc gọi đến · tên/số: "
                     + (caller.isEmpty() ? "không thấy" : "có") + " · nút nhận/từ chối: "
                     + (sourceActions == null ? "không có cặp nút hợp lệ" : "có");
@@ -587,6 +614,11 @@ public final class BridgeListener extends NotificationListenerService {
         boolean same = latest == null ? key == null : key != null ? key.equals(state.conversationKey)
                 : state.conversationKey == null && (name.equals(state.title) || contains(sbn, latest));
         state.title = name;
+        // A missed call has its own action, so it must not share a card or a reply with the chat.
+        boolean missedCall = message == null
+                && Notification.CATEGORY_MISSED_CALL.equals(sbn.getNotification().category);
+        same &= state.missedCall == missedCall;
+        state.missedCall = missedCall;
         if (same) return;
         invalidateMessages(state);
         state.conversationKey = key;
@@ -790,7 +822,7 @@ public final class BridgeListener extends NotificationListenerService {
         return picture == null && largeIconIsPerson ? Preview.avatar(this, notification.getLargeIcon()) : picture;
     }
 
-    private static boolean nonIncoming(String text) {
+    static boolean nonIncoming(String text) {
         return text.contains("missed call") || text.contains("cuộc gọi nhỡ") || text.contains("gọi nhỡ")
                 || text.contains("ongoing call") || text.contains("in call") || text.contains("outgoing call")
                 || text.contains("đang gọi điện") || text.contains("đang trong cuộc gọi")
@@ -814,25 +846,44 @@ public final class BridgeListener extends NotificationListenerService {
         return "";
     }
 
-    private static String messengerCaller(CallActions actions, String title) {
-        String caller = Packet.crop(actions.caller(), 120);
+    private static boolean zaloRinging(String title, String body) {
+        return ZALO_RINGING.matcher(visible(body).toLowerCase(Locale.ROOT)).matches()
+                || ZALO_GROUP.matcher(visible(title).toLowerCase(Locale.ROOT)).matches() && !zaloInviter(body).isEmpty();
+    }
+
+    private static String zaloInviter(String body) {
+        Matcher invite = ZALO_INVITE.matcher(visible(body));
+        return invite.matches() ? invite.group(1) : "";
+    }
+
+    /** Display only. Matching the call still uses the source Person and PendingIntents. */
+    private static String callerName(String person, String title) {
+        String caller = genericCallText(person) ? "" : person;
         if (!caller.isEmpty() && !isNumericCaller(caller)) return caller;
         String name = announcedCaller(title);
-        if (name.isEmpty()) {
-            String lower = title.toLowerCase(Locale.ROOT);
-            if (!title.equalsIgnoreCase(PhoneState.Source.MESSENGER.label) && !genericCallTitle(title)
-                    && !nonIncoming(lower) && !lower.equals("voice call") && !lower.equals("video call")) {
-                name = title;
-            }
-        }
-        // Display only. Matching the call still uses the source Person and PendingIntents.
-        if (caller.isEmpty() || name.codePoints().anyMatch(Character::isLetter)) return name;
-        return caller;
+        if (name.isEmpty() && !genericCallText(title)) name = title;
+        return caller.isEmpty() || name.codePoints().anyMatch(Character::isLetter) ? name : caller;
+    }
+
+    /** Sources wrap names and numbers in invisible direction marks. */
+    private static String visible(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFC).replaceAll("\\p{Cf}", "").trim();
+    }
+
+    static boolean isAppName(String text) {
+        String name = visible(text);
+        for (PhoneState.Source source : PhoneState.Source.values()) if (name.equalsIgnoreCase(source.label)) return true;
+        return false;
+    }
+
+    private static boolean genericCallText(String text) {
+        return isAppName(text) || GENERIC_CALL.matcher(visible(text).toLowerCase(Locale.ROOT)).find();
     }
 
     private static boolean isNumericCaller(String caller) {
-        return caller.codePoints().anyMatch(Character::isDigit)
-                && caller.codePoints().allMatch(c -> Character.isDigit(c) || Character.isWhitespace(c)
+        String number = visible(caller);
+        return number.codePoints().anyMatch(Character::isDigit)
+                && number.codePoints().allMatch(c -> Character.isDigit(c) || Character.isWhitespace(c)
                         || "+-().".indexOf(c) >= 0);
     }
 

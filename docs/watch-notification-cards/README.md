@@ -37,6 +37,18 @@ Messenger tự tạo một cuộc gọi Telecom trên điện thoại. Đồng h
 
 Thẻ cuộc gọi vì vậy là thẻ thường: tên, ứng dụng, **Nhận**, **Từ chối**.
 
+### Nhận ra cuộc gọi đến
+
+| Nguồn | Làm đồng hồ báo | Không làm đồng hồ báo |
+| --- | --- | --- |
+| WhatsApp, WhatsApp Business, Telegram, Viber, KakaoTalk | `CallStyle` loại cuộc gọi đến | Mọi dạng khác, kể cả thông báo thường có hai nút |
+| Zalo | `CallStyle` loại cuộc gọi đến, hoặc category cuộc gọi hay toàn màn hình kèm chữ báo đang reo | Category cuộc gọi mà chữ không báo đang reo, ví dụ “Đang gọi...” |
+
+- WhatsApp đăng thông báo đang reo kèm cờ tóm tắt nhóm. Trước rc.27, Wear Bridge bỏ qua mọi thông báo tóm tắt nên đồng hồ không có thẻ gọi. Từ rc.27, thông báo tóm tắt được nhận khi nguồn khai báo `CallStyle`. Tóm tắt tin nhắn vẫn bị bỏ qua.
+- Zalo dùng category cuộc gọi cho cả gọi đi và đang nói chuyện. Chữ báo đang reo của Zalo là “Đang gọi đến”, “Đang gọi video đến”, “Incoming voice call”, “Incoming video call”, và “… mời bạn vào” với cuộc gọi nhóm. Nếu Zalo đổi các câu này ở dạng thông báo thường thì đồng hồ không báo.
+- Telegram để tên người gọi trong `CallStyle`. Tiêu đề chỉ là “Telegram Call”. Khi gọi đi hoặc đang nói chuyện, Telegram không dùng `CallStyle`.
+- Tên lấy từ người gọi, nếu thiếu thì từ tiêu đề. Tên ứng dụng, câu chung như “Cuộc gọi thoại đến” và dấu “___” không được dùng làm tên.
+
 ### Dải tên trên màn gọi
 
 - Mặc định tắt. Cần quyền phủ lên ứng dụng khác. **Cài đặt** của Wear Bridge trên đồng hồ có dòng **Tên trên màn gọi** cho biết đang bật hay tắt.
