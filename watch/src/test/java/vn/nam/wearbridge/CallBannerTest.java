@@ -53,7 +53,7 @@ public final class CallBannerTest {
     }
 
     @After public void removeBanner() {
-        CallBanner.hide(node + ":call");
+        CallBanner.end(context, node + ":call");
         shadowOf(Looper.getMainLooper()).idle();
         if (CallerBannerService.connected != null) service.onUnbind(null);
         RefusingWindows.refused = 0;
@@ -81,7 +81,7 @@ public final class CallBannerTest {
             assertEquals(overlay || on, drawn);
             assertEquals(overlay ? CallerWay.OVERLAY : on ? CallerWay.ACCESSIBILITY : null, CallBanner.drawing());
             assertEquals(drawn ? List.of(CallBanner.drawing().windowType) : List.of(), windows());
-            CallBanner.hide(node + ":call");
+            CallBanner.end(context, node + ":call");
             shadowOf(Looper.getMainLooper()).idle();
             assertEquals(List.of(), windows());
         }
@@ -129,8 +129,130 @@ public final class CallBannerTest {
         assertEquals(CallerWay.OVERLAY, CallBanner.drawing());
         grant(false, false);
         assertFalse(CallBanner.visible());
-        assertFalse(CallBanner.waiting());
         assertEquals(List.of(), windows());
+        // The call still waits for a way until it ends.
+        assertTrue(CallBanner.waiting());
+    }
+
+    @Test public void aNamedCallHasNoCardUnlockedOrLocked() throws Exception {
+        for (boolean overlay : new boolean[]{true, false}) {
+            int at = overlay ? 0 : 10;
+            grant(overlay, !overlay);
+            assertTrue(ring("Lan", time + at));
+            assertEquals(0, cards());
+            lock(true);
+            send(Intent.ACTION_SCREEN_OFF);
+            assertTrue(ring("Lan", time + at + 1) || cards() == 0);
+            assertEquals(0, cards());
+            lock(false);
+            send(Intent.ACTION_USER_PRESENT);
+            assertTrue(CallBanner.visible());
+            assertEquals(0, cards());
+            show(new Packet("clear", "call", "", "", "", time + at + 2, null));
+            assertEquals(0, cards());
+        }
+    }
+
+    @Test public void aCallThatCannotBeNamedAlertsWithItsCard() throws Exception {
+        grant(false, false);
+        assertFalse(ring("Lan", time));
+        assertAlerts(true);
+        show(new Packet("clear", "call", "", "", "", time + 1, null));
+        assertNull(card());
+        grant(true, false);
+        assertFalse(ring("", time + 2));
+        assertAlerts(true);
+        // The name comes with a later packet, and the card goes.
+        assertTrue(ring("Lan", time + 3));
+        assertEquals(0, cards());
+        // The other way round, the late card is silent.
+        assertFalse(ring("", time + 4));
+        assertAlerts(false);
+        show(new Packet("clear", "call", "", "", "", time + 5, null));
+        grant(true, true);
+        RefusingWindows.refused = -1;
+        assertFalse(ring("Lan", time + 6));
+        assertAlerts(true);
+    }
+
+    @Test public void aLateCardComesOnceAndSilently() throws Exception {
+        grant(true, false);
+        assertTrue(ring("Lan", time));
+        grant(false, false);
+        assertAlerts(false);
+        // Swiped away by the owner, it does not come back with the next event of the same call.
+        context.getSystemService(NotificationManager.class).cancelAll();
+        send(Intent.ACTION_SCREEN_ON);
+        assertEquals(0, cards());
+        // Refused only at the unlock.
+        show(new Packet("clear", "call", "", "", "", time + 1, null));
+        grant(true, false);
+        lock(true);
+        ring("Lan", time + 2);
+        assertEquals(0, cards());
+        RefusingWindows.refused = CallerWay.OVERLAY.windowType;
+        lock(false);
+        send(Intent.ACTION_USER_PRESENT);
+        assertAlerts(false);
+    }
+
+    @Test public void theCardGoesWhenTheNameCanBeDrawnAndComesBackSilently() throws Exception {
+        grant(false, false);
+        assertFalse(ring("Lan", time));
+        assertAlerts(true);
+        // An update of the card stays the same alert.
+        assertFalse(ring("Lan", time + 1));
+        assertAlerts(true);
+        // Granted while locked: the card stays until the name is up.
+        lock(true);
+        grant(false, true);
+        assertEquals(1, cards());
+        lock(false);
+        send(Intent.ACTION_USER_PRESENT);
+        assertTrue(CallBanner.visible());
+        assertEquals(0, cards());
+        grant(false, false);
+        assertAlerts(false);
+        grant(true, false);
+        assertEquals(CallerWay.OVERLAY, CallBanner.drawing());
+        assertEquals(0, cards());
+    }
+
+    @Test public void aSecondCallTakesTheNameAndTheFirstGetsASilentCard() throws Exception {
+        assertTrue(ring("Lan", time));
+        show(new Packet("call", "second", "Zalo", "Minh Anh", "", time + 1, null));
+        assertEquals(List.of("Minh Anh"), names());
+        assertEquals(1, cards());
+        assertAlerts(false);
+        assertEquals(2, CallCard.active(context.getSystemService(NotificationManager.class), time + 2).size());
+        show(new Packet("clear", "second", "", "", "", time + 2, null));
+        show(new Packet("clear", "call", "", "", "", time + 2, null));
+        assertEquals(0, cards());
+    }
+
+    @Test public void switchedOffNotificationsStillStopTheNameToo() throws Exception {
+        shadowOf(context.getSystemService(NotificationManager.class)).setNotificationsEnabled(false);
+        assertFalse(ring("Lan", time));
+        assertFalse(CallBanner.waiting());
+    }
+
+    @Test public void aCallThatEndsBeforeItIsHandledLeavesNoCard() throws Exception {
+        grant(false, false);
+        WatchReceiver.show(context, node, call("Lan", time).encode());
+        WatchReceiver.show(context, node, new Packet("clear", "call", "", "", "", time + 1, null).encode());
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, cards());
+        assertFalse(CallBanner.waiting());
+    }
+
+    private int cards() {
+        return context.getSystemService(NotificationManager.class).getActiveNotifications().length;
+    }
+
+    private void assertAlerts(boolean alerts) {
+        assertEquals(1, cards());
+        assertEquals(alerts ? Notification.GROUP_ALERT_ALL : Notification.GROUP_ALERT_SUMMARY, card().getGroupAlertBehavior());
+        assertTrue((card().flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0);
     }
 
     @Test public void aRepeatedCallChangesTheTextInPlace() throws Exception {
@@ -168,6 +290,7 @@ public final class CallBannerTest {
 
     @Test public void aTryFollowsTheRulesOfACallAndEndsByItself() {
         CapStyle style = new CapStyle(CapStyle.LOWEST, CapTheme.OCEAN);
+        int messages = MessageInbox.conversations(System.currentTimeMillis()).size();
         for (boolean overlay : new boolean[]{true, false}) {
             grant(overlay, !overlay);
             assertEquals(CapStyle.SHOWN, CallBanner.tryOut(context, style));
@@ -180,7 +303,7 @@ public final class CallBannerTest {
         }
         // Neither a card nor a message, and the stored look stays as the phone set it.
         assertEquals(0, context.getSystemService(NotificationManager.class).getActiveNotifications().length);
-        assertTrue(MessageInbox.conversations(System.currentTimeMillis()).isEmpty());
+        assertEquals(messages, MessageInbox.conversations(System.currentTimeMillis()).size());
         assertEquals(CapStyle.DEFAULT, CapStyle.load(WatchReceiver.settings(context)));
 
         grant(false, false);
@@ -287,7 +410,8 @@ public final class CallBannerTest {
         assertTrue(ring("Lan", time));
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(60));
         assertTrue(CallBanner.visible());
-        Notification card = card();
+        assertNull(card());
+        Notification card = CallBanner.held().card();
         long left = card.getTimeoutAfter();
         assertTrue(left > 60_000 && left <= Packet.RING_TTL);
         assertEquals(time + Packet.RING_TTL,
@@ -339,7 +463,7 @@ public final class CallBannerTest {
         lock(true);
         // Rang for all but the last moment of the bound; the timer itself can be late after sleep.
         long started = System.currentTimeMillis() - Packet.RING_TTL + 200;
-        CallBanner.show(context, node + ":call", call("Lan", started));
+        CallBanner.show(context, node + ":call", node, call("Lan", started));
         shadowOf(Looper.getMainLooper()).idle();
         assertTrue(CallBanner.waiting());
         Thread.sleep(250);
@@ -386,7 +510,7 @@ public final class CallBannerTest {
         static int refused;
 
         @Implementation public void addView(View view, ViewGroup.LayoutParams params) {
-            if (((WindowManager.LayoutParams) params).type == refused) throw new WindowManager.BadTokenException("refused");
+            if (refused == -1 || ((WindowManager.LayoutParams) params).type == refused) throw new WindowManager.BadTokenException("refused");
             super.addView(view, params);
         }
     }

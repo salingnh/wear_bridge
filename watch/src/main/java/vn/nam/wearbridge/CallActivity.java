@@ -7,7 +7,6 @@ import android.app.PendingIntent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.service.notification.StatusBarNotification;
 import android.widget.LinearLayout;
 
 public final class CallActivity extends Activity {
@@ -67,19 +66,10 @@ public final class CallActivity extends Activity {
 
     static Notification activeCall(NotificationManager manager, String tag, long callTime, long now) {
         if (tag == null || callTime <= 0 || now >= callTime + Packet.RING_TTL) return null;
-        for (StatusBarNotification entry : manager.getActiveNotifications()) {
-            Notification notification = entry.getNotification();
-            if (tag.equals(entry.getTag()) && notification.when == callTime && isRinging(entry, now)) {
-                return notification;
-            }
+        for (CallCard.Active call : CallCard.active(manager, now)) {
+            if (tag.equals(call.tag()) && call.card().when == callTime) return call.card();
         }
         return null;
-    }
-
-    static boolean isRinging(StatusBarNotification entry, long now) {
-        Notification call = entry.getNotification();
-        return entry.getId() == CallCard.CARD_ID && Notification.CATEGORY_CALL.equals(call.category)
-                && call.when > 0 && now < call.when + Packet.RING_TTL;
     }
 
     private void checkCall() {

@@ -104,7 +104,7 @@ public final class WatchReceiver extends WearableListenerService {
             WATERMARK.put(id, p.time);
             NotificationManager nm = context.getSystemService(NotificationManager.class);
             if ("clear".equals(p.kind)) {
-                nm.cancel(id, CallCard.CARD_ID); CallBanner.hide(id); last = "Đã nhận trạng thái kết thúc."; return;
+                CallBanner.end(context, id); last = "Đã nhận trạng thái kết thúc."; return;
             }
             if ("call".equals(p.kind)) CallBanner.endTryOut();
             if (!nm.areNotificationsEnabled()) { last = "Đã nhận dữ liệu, chưa được phép hiện thông báo."; return; }
@@ -114,10 +114,8 @@ public final class WatchReceiver extends WearableListenerService {
                 last = p.jpeg == null ? "Đã nhận tin chữ." : "Đã nhận tin kèm ảnh.";
                 return;
             }
-            long remaining = p.ringsUntil() - System.currentTimeMillis();
-            if (remaining <= 0) return;
-            CallCard.post(context, nm, id, source, p, remaining);
-            CallBanner.show(context, id, p);
+            if (p.ringsUntil() <= System.currentTimeMillis()) return;
+            CallBanner.show(context, id, source, p);
             last = "Đã nhận cuộc gọi.";
             refreshStyle(context);
         } catch (IllegalArgumentException | SecurityException ignored) {

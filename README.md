@@ -43,7 +43,7 @@ WhatsApp (`com.whatsapp`), WhatsApp Business (`com.whatsapp.w4b`) và Telegram (
 
 ## Nhận và từ chối cuộc gọi trên đồng hồ
 
-Khi thông báo cuộc gọi đến có cả hai thao tác Android CallStyle hợp lệ, Wear Bridge hiện nút **Nhận** và **Từ chối** trên thẻ. Cơ chế áp dụng cho các nguồn đã bật, gồm Zalo, Messenger, Facebook, Viber, KakaoTalk, WhatsApp, WhatsApp Business, Telegram và nguồn điện thoại/SMS. Từng ứng dụng và phiên bản phải được kiểm riêng. Khi thiếu thao tác, thẻ vẫn báo cuộc gọi đến. [Android CallStyle](https://developer.android.com/reference/android/app/Notification.CallStyle)
+Khi thông báo cuộc gọi đến có cả hai thao tác Android CallStyle hợp lệ, Wear Bridge hiện nút **Nhận** và **Từ chối** trên thẻ. Khi đồng hồ hiện được dải tên thì không có thẻ, và hai nút này nằm trong ứng dụng Wear Bridge trên đồng hồ. Cơ chế áp dụng cho các nguồn đã bật, gồm Zalo, Messenger, Facebook, Viber, KakaoTalk, WhatsApp, WhatsApp Business, Telegram và nguồn điện thoại/SMS. Từng ứng dụng và phiên bản phải được kiểm riêng. Khi thiếu thao tác, thẻ vẫn báo cuộc gọi đến. [Android CallStyle](https://developer.android.com/reference/android/app/Notification.CallStyle)
 
 Thẻ Wear Bridge trên Watch8 dùng hai nút thông báo Android. Thử cử chỉ tại **Galaxy Wearable → Cài đặt đồng hồ → Nút và cử chỉ**. Bật **Chụm hai lần** và **Lắc để bỏ qua** nếu có. Khả năng điều khiển thẻ Wear Bridge bằng hai cử chỉ cần xác nhận trên máy thật; kiểm thao tác chạm trước để có kết quả đối chứng. [Hướng dẫn cử chỉ Watch8 của Samsung](https://www.samsung.com/us/support/answer/ANS10006886/)
 

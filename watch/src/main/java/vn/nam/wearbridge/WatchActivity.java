@@ -14,7 +14,6 @@ import android.os.Looper;
 import android.service.notification.StatusBarNotification;
 import android.text.format.DateFormat;
 import android.widget.LinearLayout;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -120,17 +119,15 @@ public final class WatchActivity extends Activity {
         if (settings) return;
         handler.removeCallbacks(updateCalls);
         long now = System.currentTimeMillis();
-        var active = Arrays.stream(manager().getActiveNotifications())
-                .filter(entry -> CallActivity.isRinging(entry, now))
-                .sorted(Comparator.comparingLong((StatusBarNotification entry) -> entry.getNotification().when).reversed())
-                .collect(Collectors.toList());
+        List<CallCard.Active> active = CallCard.active(manager(), now);
+        active.sort(Comparator.comparingLong((CallCard.Active entry) -> entry.card().when).reversed());
         List<String> keys = active.stream()
-                .map(entry -> entry.getTag() + ":" + entry.getNotification().when).collect(Collectors.toList());
+                .map(entry -> entry.tag() + ":" + entry.card().when).collect(Collectors.toList());
         if (!keys.equals(calls.getTag())) {
             calls.removeAllViews();
             if (!active.isEmpty()) WatchUi.heading(this, calls, "Cuộc gọi đến");
-            for (StatusBarNotification entry : active) {
-                Notification call = entry.getNotification();
+            for (CallCard.Active entry : active) {
+                Notification call = entry.card();
                 String name = call.extras.getCharSequence(Notification.EXTRA_TITLE, "Cuộc gọi đến").toString();
                 String app = CallCard.app(call);
                 WatchUi.call(this, calls, name.equals("Cuộc gọi đến") ? app : name,

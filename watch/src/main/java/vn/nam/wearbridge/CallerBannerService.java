@@ -22,6 +22,7 @@ public final class CallerBannerService extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         connected = this;
+        CallBanner.grantsChanged();
     }
 
     @Override public boolean onUnbind(Intent intent) {

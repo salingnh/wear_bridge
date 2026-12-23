@@ -35,7 +35,7 @@ Messenger tự tạo một cuộc gọi Telecom trên điện thoại. Đồng h
 | Mở màn hình gọi trực tiếp | Watch8 chặn khi không có quyền hiện trên ứng dụng khác |
 | Dải tên phủ lên màn hình gọi | Đo trên Watch8 với cuộc gọi Messenger thật: dải tên nằm trên màn hình gọi của Samsung đến khi cúp máy, rồi mất sau khoảng 1 giây |
 
-Thẻ cuộc gọi vì vậy là thẻ thường: tên, ứng dụng, **Nhận**, **Từ chối**.
+Thẻ cuộc gọi vì vậy là thẻ thường: tên, ứng dụng, **Nhận**, **Từ chối**. Từ rc.31, thẻ chỉ có khi dải tên không hiện được.
 
 ### Nhận ra cuộc gọi đến
 
@@ -60,5 +60,8 @@ Thẻ cuộc gọi vì vậy là thẻ thường: tên, ứng dụng, **Nhận**
 - Lựa chọn đi bằng một `DataItem` ở `/wear-bridge/cap-style`, nên vẫn đến sau khi đồng hồ kết nối lại. Đồng hồ lưu bản cuối và dùng từ cuộc gọi kế tiếp, tên đang hiện không đổi giữa chừng. Giá trị lạ hoặc ngoài khoảng được thay bằng mặc định.
 - **Xem thử trên đồng hồ** gửi yêu cầu tới `/wear-bridge/cap-try` và hiện tên mẫu trong 5 giây, theo cùng quy tắc với cuộc gọi thật. Cuộc gọi do Wear Bridge chuyển đến thay tên mẫu ngay. Cuộc gọi mà Wear Bridge không chuyển, ví dụ từ nguồn đang tắt, không kết thúc được tên mẫu trước 5 giây.
 - Watch8 và máy ảo Wear OS 6 không có trang cài đặt để bật Quyền phủ. Trang hệ thống mở ra chỉ báo không có quyền. Trợ năng bật được trên đồng hồ.
+- Khi có cách hiện tên và cuộc gọi có tên người gọi, đồng hồ không đăng thẻ gọi: không nổi lên, không rung, không có trong khay. Điều này cũng đúng khi đồng hồ đang khóa. Thẻ chỉ được đăng khi chưa cấp cách nào, cuộc gọi không có tên, hoặc Android từ chối mọi cửa sổ. Nếu quyền bị rút giữa cuộc gọi, thẻ được đăng một lần và không báo lại. Khi tên hiện được trở lại, thẻ được gỡ.
+- Cuộc gọi không có thẻ vẫn nằm ở đầu danh sách trong Wear Bridge trên đồng hồ, với **Nhận** và **Từ chối**. Dữ liệu này chỉ ở trong bộ nhớ. Nếu Wear OS dừng tiến trình khi đang reo, dải tên và dòng này mất, chỉ còn màn hình gọi của Samsung.
+- Khi thông báo của Wear Bridge trên đồng hồ bị tắt, dải tên cũng không hiện.
 - Tên không hiện khi đồng hồ đang khóa. Mở khóa lúc máy còn reo thì tên hiện, màn hình tắt hoặc khóa lại thì tên ẩn. Phần này đã đo trên máy ảo, chưa đo trên Watch8.
 - Thẻ, nút và dải tên giữ đến khi cuộc gọi kết thúc, tối đa 90 giây. Cuộc gọi đo được reo 38 giây, dài hơn hạn 30 giây trước đây. Giới hạn 90 giây chỉ dùng khi tín hiệu kết thúc bị mất.

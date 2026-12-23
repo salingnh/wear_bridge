@@ -2,6 +2,7 @@ package vn.nam.wearbridge;
 
 import android.app.AppOpsManager;
 import android.app.KeyguardManager;
+import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -26,17 +27,18 @@ import java.util.Set;
  * Names the caller above the system call screen, which only shows a meaningless number for app calls.
  * Off until the owner grants one of the two ways in CallerWay. Only one of them draws at a time.
  * The name is never drawn while the watch is locked. It appears if the watch is unlocked during the call.
+ * A call has either this name or a card, so our card never covers the call screen without need.
  */
 final class CallBanner {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Runnable EXPIRE = CallBanner::forget;
     /** The lock screen does not cover an accessibility window, and locking sends no broadcast. */
     private static final long LOCK_CHECK = 250;
-    private static final Runnable CHECK_LOCK = () -> update(false);
+    private static final Runnable CHECK_LOCK = () -> update(false, false);
     /** Registered only while a call rings. */
     private static final BroadcastReceiver LOCK = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            update(Intent.ACTION_SCREEN_OFF.equals(intent.getAction()));
+            update(Intent.ACTION_SCREEN_OFF.equals(intent.getAction()), false);
         }
     };
     /** Registered only while a call rings. Can arrive on any thread. */
@@ -46,31 +48,46 @@ final class CallBanner {
     private static CallerWay way;
     private static WindowManager windows;
     private static CallerCap view;
+    /** The card of this call is up, or the owner has swiped it away. */
+    private static boolean posted;
+    /** This call has already had its alert, or its name on the screen, so its card must not alert. */
+    private static boolean silent;
+    /** The owner has chosen Nhận or Từ chối. The name leaves, and the call stays listed until the phone ends it. */
+    private static boolean pressed;
 
     /** How long the owner's own look at the name lasts. */
     static final long TRY_TIME = 5_000;
 
     /** A call, or with no tag the owner's own look at an invented one. */
-    private record Ringing(Context app, String tag, String caller, String source, byte[] avatar, Bitmap picture, long until,
-            CapStyle style) {
+    private record Ringing(Context app, String tag, String node, Packet call, Bitmap picture, long until, CapStyle style,
+            Notification card) {
         boolean invented() { return tag == null; }
+
+        /** The ways that can draw this call now. */
+        List<CallerWay> ready() { return call.sender.isEmpty() ? List.of() : CallerWay.ready(app); }
     }
 
-    static void show(Context context, String tag, Packet call) {
+    static void show(Context context, String tag, String node, Packet call) {
         Context app = context.getApplicationContext();
         MAIN.post(() -> {
-            if (call.sender.isEmpty() || CallerWay.ready(app).isEmpty()) {
+            boolean first = ringing == null || !tag.equals(ringing.tag());
+            if (first && ringing != null) {
+                // Only one call has the name. Another one that still rings goes to its card. An invented one just goes.
+                if (!ringing.invented() && ringing.until() > System.currentTimeMillis()) post(false);
                 forget();
-                return;
             }
-            // The invented name goes at once. A new style waits for the next call, so a visible name does not jump.
-            if (ringing != null && ringing.invented()) forget();
-            CapStyle style = ringing != null && tag.equals(ringing.tag()) ? ringing.style() : CapStyle.load(WatchReceiver.settings(app));
-            if (ringing != null && !style.equals(ringing.style())) remove();
-            Bitmap picture = ringing != null && Arrays.equals(call.avatar, ringing.avatar()) ? ringing.picture()
+            // A new style waits for the next call, so a visible name does not jump.
+            CapStyle style = first ? CapStyle.load(WatchReceiver.settings(app)) : ringing.style();
+            Bitmap picture = !first && Arrays.equals(call.avatar, ringing.call().avatar) ? ringing.picture()
                     : WatchReceiver.decodePreview(call.avatar);
-            start(new Ringing(app, tag, call.sender, call.app, call.avatar, picture, call.ringsUntil(), style));
+            start(new Ringing(app, tag, node, call, picture, call.ringsUntil(), style,
+                    CallCard.build(app, tag, node, call, false)), first);
         });
+    }
+
+    /** The call without a posted card, or null. Main thread only. */
+    static CallCard.Active held() {
+        return ringing == null || ringing.invented() ? null : new CallCard.Active(ringing.tag(), ringing.card());
     }
 
     /** Shows an invented name for a moment under the rules of a real call. Main thread only. */
@@ -78,30 +95,28 @@ final class CallBanner {
         Context app = context.getApplicationContext();
         NotificationManager cards = app.getSystemService(NotificationManager.class);
         long now = System.currentTimeMillis();
-        // A call without a name has only a card.
-        if (ringing != null && !ringing.invented()
-                || Arrays.stream(cards.getActiveNotifications()).anyMatch(card -> CallActivity.isRinging(card, now))) {
-            return CapStyle.RINGING;
-        }
+        // A card can also be left from before this process started.
+        if (!CallCard.active(cards, now).isEmpty()) return CapStyle.RINGING;
         forget();
         if (!cards.areNotificationsEnabled()) return CapStyle.MUTED;
         if (CallerWay.ready(app).isEmpty()) return CapStyle.NO_GRANT;
         if (app.getSystemService(KeyguardManager.class).isDeviceLocked()) return CapStyle.LOCKED;
         if (!app.getSystemService(PowerManager.class).isInteractive()) return CapStyle.ASLEEP;
-        start(new Ringing(app, null, CapDemo.NAME, CapDemo.APP, null, CapDemo.picture(), now + TRY_TIME, style));
+        start(new Ringing(app, null, null, new Packet("call", "", CapDemo.APP, CapDemo.NAME, "", now, null), CapDemo.picture(),
+                now + TRY_TIME, style, null), true);
         if (view != null) return CapStyle.SHOWN;
         forget();
         return CapStyle.REFUSED;
     }
 
-    /** A real call that does not get a name still ends the invented one. */
+    /** A real call ends the invented one, even if nothing of it may be shown. */
     static void endTryOut() {
         MAIN.post(() -> {
             if (ringing != null && ringing.invented()) forget();
         });
     }
 
-    private static void start(Ringing next) {
+    private static void start(Ringing next, boolean first) {
         Context app = next.app();
         if (ringing == null) {
             IntentFilter lock = new IntentFilter(Intent.ACTION_USER_PRESENT);
@@ -114,34 +129,62 @@ final class CallBanner {
         }
         // The phone repeats a ringing call when its notification changes, so a visible name only gets new text.
         ringing = next;
-        if (view != null) view.set(next.caller(), next.source(), next.picture());
+        // An update of a card that alerted stays as it is, and Android does not alert twice for it.
+        boolean update = posted && !first;
+        if (first) silent = false;
+        posted = false;
+        pressed = false;
+        if (next.call().sender.isEmpty()) remove();
+        if (view != null) view.set(next.call().sender, next.call().app, next.picture());
         MAIN.removeCallbacks(EXPIRE);
         MAIN.postDelayed(EXPIRE, next.until() - System.currentTimeMillis());
-        update(false);
+        update(false, first || update);
+        // An earlier packet, or an earlier process, may have left a card.
+        if (view != null && !next.invented()) withdraw();
     }
 
-    static void hide(String tag) {
+    /** The phone says that the call no longer rings. */
+    static void end(Context context, String tag) {
+        NotificationManager cards = context.getSystemService(NotificationManager.class);
+        cards.cancel(tag, CallCard.CARD_ID);
         MAIN.post(() -> {
+            // The card may have been posted after the line above, by work that was already waiting here.
+            cards.cancel(tag, CallCard.CARD_ID);
             if (ringing != null && tag.equals(ringing.tag())) forget();
+        });
+    }
+
+    static void pressed(String tag) {
+        MAIN.post(() -> {
+            if (ringing == null || !tag.equals(ringing.tag())) return;
+            pressed = true;
+            remove();
         });
     }
 
     /** A way was granted or withdrawn. */
     static void grantsChanged() {
-        if (Looper.myLooper() == Looper.getMainLooper()) update(false);
-        else MAIN.post(() -> update(false));
+        if (Looper.myLooper() == Looper.getMainLooper()) update(false, false);
+        else MAIN.post(() -> update(false, false));
     }
 
-    private static void update(boolean screenOff) {
+    /** Draws the name if it can be drawn. A card stands in when no way is ready or every window is refused. */
+    private static void update(boolean screenOff, boolean alert) {
         MAIN.removeCallbacks(CHECK_LOCK);
         if (ringing == null) return;
-        List<CallerWay> ready = CallerWay.ready(ringing.app());
         // The timer pauses while the watch sleeps, so the clock decides.
-        if (ready.isEmpty() || ringing.until() <= System.currentTimeMillis()) {
+        if (ringing.until() <= System.currentTimeMillis()) {
             forget();
             return;
         }
+        List<CallerWay> ready = ringing.ready();
         if (view != null && !ready.contains(way)) remove();
+        if (pressed) return;
+        if (ready.isEmpty()) {
+            if (ringing.invented()) forget();
+            else post(alert);
+            return;
+        }
         // The lock can follow the screen by a moment, so the name leaves with the screen.
         if (screenOff || ringing.app().getSystemService(KeyguardManager.class).isDeviceLocked()) {
             if (ringing.invented()) {
@@ -155,7 +198,28 @@ final class CallBanner {
         for (CallerWay next : ready) {
             if (view == null && !refused.contains(next) && !add(next)) refused.add(next);
         }
+        if (view == null && !ringing.invented()) post(alert);
+        else if (posted) withdraw();
         if (way == CallerWay.ACCESSIBILITY) MAIN.postDelayed(CHECK_LOCK, LOCK_CHECK);
+    }
+
+    /** Once per packet, so a card that the owner swiped away does not come back with the next unlock. */
+    private static void post(boolean alert) {
+        if (posted || pressed) return;
+        posted = true;
+        silent |= !alert;
+        try {
+            ringing.app().getSystemService(NotificationManager.class).notify(ringing.tag(), CallCard.CARD_ID,
+                    silent ? CallCard.build(ringing.app(), ringing.tag(), ringing.node(), ringing.call(), true) : ringing.card());
+        } catch (IllegalArgumentException | SecurityException refusal) {
+            WatchReceiver.last = "Wear OS từ chối đăng thông báo.";
+        }
+    }
+
+    private static void withdraw() {
+        posted = false;
+        silent = true;
+        ringing.app().getSystemService(NotificationManager.class).cancel(ringing.tag(), CallCard.CARD_ID);
     }
 
     private static boolean add(CallerWay next) {
@@ -167,7 +231,7 @@ final class CallBanner {
         WindowManager manager = context.getSystemService(WindowManager.class);
         CallerCap cap = new CallerCap(context, manager.getMaximumWindowMetrics().getBounds(),
                 context.getResources().getConfiguration().isScreenRound(), ringing.style());
-        cap.set(ringing.caller(), ringing.source(), ringing.picture());
+        cap.set(ringing.call().sender, ringing.call().app, ringing.picture());
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
         // Android makes an overlay that lets touches through 20% transparent. So the overlay keeps the touches on
@@ -182,7 +246,7 @@ final class CallBanner {
         try {
             manager.addView(cap, params);
         } catch (RuntimeException withdrawn) {
-            // A grant can go at any time; the card still names the caller.
+            // A grant can go at any time. The other way or the card names the caller.
             return false;
         }
         windows = manager;
@@ -213,6 +277,8 @@ final class CallBanner {
         ringing.app().unregisterReceiver(LOCK);
         ringing.app().getSystemService(AppOpsManager.class).stopWatchingMode(OVERLAY_CHANGED);
         ringing = null;
+        posted = false;
+        pressed = false;
         RingingJob.finish();
     }
 

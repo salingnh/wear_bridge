@@ -58,7 +58,7 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
         if (node == null || identity == null || text.isEmpty()) return;
         String id = identity.getSchemeSpecificPart();
         String key = node + ":" + id;
-        if (call && intent.hasExtra(CARD)) CallBanner.hide(intent.getStringExtra(CARD));
+        if (call && intent.hasExtra(CARD)) CallBanner.pressed(intent.getStringExtra(CARD));
         long now = System.currentTimeMillis();
         if (intent.getLongExtra("expires", 0) <= now) {
             status(context, key, call, "Thông báo đã hết hạn.");

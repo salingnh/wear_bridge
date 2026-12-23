@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -23,6 +24,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Robolectric;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.annotation.GraphicsMode;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -315,8 +317,16 @@ public final class WatchMessageIdentityTest {
         return new Packet("msg", id, testApp, "Fixture", "Text", at, jpeg, replyToken, scope);
     }
 
+    @After public void endCalls() {
+        while (CallBanner.held() != null) {
+            CallBanner.end(context, CallBanner.held().tag());
+            ShadowLooper.idleMainLooper();
+        }
+    }
+
     private void show(Packet packet) throws Exception {
         WatchReceiver.show(context, node, packet.encode());
+        ShadowLooper.idleMainLooper();
     }
 
     private int messageCards() {
