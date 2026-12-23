@@ -187,7 +187,8 @@ Khung đầu màn chính chỉ nêu việc đầu tiên cần xử lý, kèm m�
 1. Mở app khi mọi thứ bình thường. Kiểm **Đang hoạt động**. Tắt Bluetooth trên đồng hồ, chờ khoảng 15 giây rồi kiểm dòng này đổi. Bật lại và kiểm lần nữa.
 2. Trong **Kiểm tra và chẩn đoán**, bật **Chỉ chẩn đoán** rồi quay lại. Kiểm màn chính báo đang tạm dừng, sau đó bấm **Bật chuyển thông báo**.
 3. Chia sẻ một ảnh thử sang Wear Bridge khi có đồng hồ và khi không có đồng hồ. Khi không có, màn chia sẻ nêu lý do và không báo đã gửi.
-4. Xem hai màn ở giao diện sáng, tối, cỡ chữ lớn nhất và xoay ngang.
+4. Khi chưa cấp quyền đọc thông báo, bấm **Cấp quyền đọc thông báo**. Kiểm màn giải thích hiện trước và chỉ **Đồng ý** mới mở cài đặt của Android. Khi cập nhật từ bản cũ đã có quyền, kiểm app không hỏi lại và vẫn chuyển thông báo.
+5. Xem các màn ở giao diện sáng, tối, cỡ chữ lớn nhất và xoay ngang.
 
 ### Thẻ cuộc trò chuyện trên Watch8
 
@@ -196,8 +197,9 @@ Khung đầu màn chính chỉ nêu việc đầu tiên cần xử lý, kèm m�
 3. Bật **Ưu tiên tin nhắn** trong Wear Bridge rồi thử tin mới sau khi bỏ thẻ cũ. Kiểm trạng thái Không làm phiền và số thẻ gốc chuyển tiếp trong Galaxy Wearable nếu thấy bản sao ngoài Wear Bridge.
 4. Gọi Messenger rồi cúp từ đầu gọi, kiểm thẻ cuộc gọi đứng riêng và tự gỡ.
 5. Để Messenger reo quá 30 giây rồi cúp. Kiểm thẻ và nút còn đến lúc cúp, rồi tự gỡ. Nếu mất tín hiệu kết thúc, thẻ tự gỡ chậm nhất 90 giây sau khi bắt đầu reo.
-6. Mở **Cài đặt** trong Wear Bridge trên đồng hồ, xem dòng **Tên trên màn gọi**. Watch8 không có trang để bật nên dòng này chỉ báo trạng thái.
-7. Khi quyền phủ đã được cấp, gọi lúc đồng hồ đang khóa. Kiểm tên không hiện khi khóa, hiện sau khi mở khóa, ẩn khi khóa lại và mất khi cúp.
+6. Mở **Cài đặt → Tên trên màn gọi** trong Wear Bridge trên đồng hồ. Kiểm hai cách **Quyền phủ** và **Trợ năng** đều có trạng thái và chỉ một cách ghi **Đang dùng**. Chọn **Trợ năng → Mở Trợ năng**, kiểm màn giải thích hiện trước và chỉ **Đồng ý** mới mở cài đặt. Với **Quyền phủ**, Watch8 không có trang để bật, lệnh ADB nằm trên điện thoại ở mục **Tên người gọi trên đồng hồ**.
+7. Gọi thử với từng cách, rồi khi cấp cả hai. Kiểm chỉ có một dải tên, dải sát viền trên và không che nút **Nhận**, **Từ chối** của Samsung. Hai cách phải đục như nhau, không thấy dãy số phía sau. Chạm lên dải không mở gì, chạm hai nút bên dưới vẫn nhận.
+8. Khi một cách đã bật, gọi lúc đồng hồ đang khóa. Kiểm tên không hiện khi khóa, hiện sau khi mở khóa, ẩn khi khóa lại và mất khi cúp.
 
 Kết quả ngày 23/12/2026: trên Watch8, dải tên nằm trên màn hình gọi của Samsung trong một cuộc gọi Messenger thật và mất khoảng 1 giây sau khi cúp. Mở khóa giữa cuộc gọi, khóa lại, reo quá 30 giây và mất tín hiệu kết thúc đã đạt trên máy ảo Wear OS 6 với cuộc gọi thử, chưa đo lại trên Watch8.
 

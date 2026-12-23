@@ -1,6 +1,7 @@
 package vn.nam.wearbridge;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.widget.LinearLayout;
 import java.util.List;
 
@@ -15,7 +16,7 @@ public final class CallerSetupActivity extends Activity {
                 : "Đang dùng: " + granted.get(0).label);
         for (CallerWay way : CallerWay.values()) {
             String state = !granted.contains(way) ? "Chưa cấp" : way == granted.get(0) ? "Đã cấp · Đang dùng" : "Đã cấp · Dự phòng";
-            WatchUi.info(this, box, way.label, state);
+            WatchUi.row(this, box, way.label, state, () -> startActivity(CallerGuideActivity.open(this, way)));
         }
         WatchUi.note(this, box, "Chỉ một cách hiện tên mỗi lúc. Nếu cấp cả hai, Quyền phủ được dùng trước.");
         WatchUi.note(this, box, "Tên chỉ hiện khi đồng hồ đã mở khóa và mất khi hết reo.");

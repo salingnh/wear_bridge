@@ -66,6 +66,11 @@ final class PhoneState {
         return c.getSystemService(NotificationManager.class)
                 .isNotificationListenerAccessGranted(new ComponentName(c, BridgeListener.class));
     }
+    /** Explains the access first, unless the owner already gave it. */
+    static void askForAccess(Activity activity) {
+        if (canRead(activity)) openAccessSettings(activity);
+        else activity.startActivity(new Intent(activity, ConsentActivity.class));
+    }
     static void openAccessSettings(Activity activity) {
         activity.startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
     }

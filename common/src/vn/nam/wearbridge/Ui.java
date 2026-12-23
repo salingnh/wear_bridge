@@ -3,6 +3,10 @@ package vn.nam.wearbridge;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Insets;
+import android.graphics.Typeface;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -47,6 +51,17 @@ final class Ui {
         v.setTextSize(size);
         into.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return v;
+    }
+
+    /** Turns every **part** bold. */
+    static CharSequence bold(String text) {
+        SpannableStringBuilder result = new SpannableStringBuilder();
+        String[] parts = text.split("\\*\\*");
+        for (int i = 0; i < parts.length; i++) {
+            if (i % 2 == 0) result.append(parts[i]);
+            else result.append(parts[i], new StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return result;
     }
 
     static Button button(Activity a, LinearLayout into, String label, Runnable click) {

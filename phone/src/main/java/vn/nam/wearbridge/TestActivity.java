@@ -25,7 +25,7 @@ public final class TestActivity extends Activity {
             PhoneState.lastRoute = "Không có kết nối Data Layer.";
             refresh();
         }));
-        PhoneUi.secondary(this, box, "Mở cài đặt quyền đọc thông báo", () -> PhoneState.openAccessSettings(this));
+        PhoneUi.secondary(this, box, "Mở cài đặt quyền đọc thông báo", () -> PhoneState.askForAccess(this));
         PhoneUi.section(this, box, "Chế độ");
         PhoneUi.toggle(this, PhoneUi.card(this, box), "Chỉ chẩn đoán, không chuyển tin thật", PhoneState.probeOnly(this),
                 (button, checked) -> PhoneState.setProbeOnly(this, checked));

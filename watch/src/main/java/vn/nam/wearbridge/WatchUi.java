@@ -64,6 +64,19 @@ final class WatchUi {
         view.setPadding(0, 0, 0, Ui.px(activity, 4));
     }
 
+    static void section(Activity activity, LinearLayout box, String title) {
+        TextView view = label(activity, box, title, 15, false);
+        view.setTextColor(MINT);
+        view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        view.setPadding(0, Ui.px(activity, 12), 0, 0);
+        view.setAccessibilityHeading(true);
+    }
+
+    /** Reading text. A part between two pairs of asterisks is bold. */
+    static void paragraph(Activity activity, LinearLayout box, String text) {
+        label(activity, box, "", 15, false).setText(Ui.bold(text));
+    }
+
     static void expired(Activity activity, LinearLayout box) {
         caption(activity, box, "Tin nhắn đã hết hạn sau 5 phút. Xem tin trên điện thoại.");
     }

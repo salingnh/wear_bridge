@@ -2,8 +2,11 @@ package vn.nam.wearbridge;
 
 import android.app.Activity;
 import android.app.NotificationManager;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Switch;
@@ -66,6 +69,65 @@ public final class PhoneScreensTest {
         assertTrue(texts(test).stream().anyMatch(view -> view.getText().toString().contains("synthetic probe")));
         ((Switch) shown(test, "Chỉ chẩn đoán, không chuyển tin thật")).setChecked(false);
         assertFalse(PhoneState.probeOnly(context));
+    }
+
+    @Test public void onlyAgreeingOpensTheAccessSettings() {
+        for (Activity from : new Activity[]{main(), Robolectric.buildActivity(TestActivity.class).setup().get()}) {
+            shown(from, from instanceof PhoneActivity ? "Cấp quyền đọc thông báo" : "Mở cài đặt quyền đọc thông báo").performClick();
+            assertEquals(ConsentActivity.class.getName(), next(from).getComponent().getClassName());
+        }
+        Activity later = consent();
+        assertNull(next(later));
+        shown(later, "Để sau").performClick();
+        assertTrue(later.isFinishing());
+        assertNull(next(later));
+
+        var left = Robolectric.buildActivity(ConsentActivity.class).setup();
+        left.pause().stop().destroy();
+        assertNull(next(left.get()));
+
+        Activity agreed = consent();
+        shown(agreed, "Đồng ý").performClick();
+        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, next(agreed).getAction());
+    }
+
+    @Test public void anUpgradeWithAccessKeepsForwardingAndIsNotAsked() {
+        allowReading();
+        PhoneState.config(context).edit().putBoolean("com.zing.zalo", true).putBoolean("probe_only", false).commit();
+        var before = PhoneState.config(context).getAll();
+        Activity main = main();
+        assertNull(next(main));
+        assertEquals(before, PhoneState.config(context).getAll());
+        assertTrue(PhoneState.enabled(context, PhoneState.Source.ZALO));
+        assertFalse(PhoneState.probeOnly(context));
+        Activity test = Robolectric.buildActivity(TestActivity.class).setup().get();
+        shown(test, "Mở cài đặt quyền đọc thông báo").performClick();
+        assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, next(test).getAction());
+        // The text stays readable, without asking.
+        assertNull(shown(consent(), "Đồng ý"));
+        assertNotNull(shown(consent(), "Đóng"));
+    }
+
+    @Test public void theGuideCopiesTheCommandForEachDevice() {
+        Activity guide = Robolectric.buildActivity(CallerGuideActivity.class).setup().get();
+        String command = "appops set vn.nam.wearbridge SYSTEM_ALERT_WINDOW allow";
+        assertNotNull(shown(guide, command));
+        shown(guide, "Chép lệnh cho điện thoại").performClick();
+        assertEquals(command, copied());
+        shown(guide, "Chép lệnh cho máy tính").performClick();
+        assertEquals("adb shell " + command, copied());
+    }
+
+    private String copied() {
+        return context.getSystemService(ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString();
+    }
+
+    private static Activity consent() {
+        return Robolectric.buildActivity(ConsentActivity.class).setup().get();
+    }
+
+    private static Intent next(Activity activity) {
+        return shadowOf(activity).getNextStartedActivity();
     }
 
     private void allowReading() {

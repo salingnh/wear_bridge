@@ -50,6 +50,7 @@ public final class PhoneActivity extends Activity {
         TextView hint = PhoneUi.text(this, box, "Nếu ảnh không hiện trên đồng hồ, mở ảnh trên điện thoại rồi chọn Chia sẻ → Wear Bridge.",
                 14, R.color.text_muted);
         hint.setPadding(0, Ui.px(this, 16), 0, 0);
+        PhoneUi.link(this, box, "Tên người gọi trên đồng hồ", () -> startActivity(new Intent(this, CallerGuideActivity.class)));
         PhoneUi.link(this, box, "Kiểm tra và chẩn đoán", () -> startActivity(new Intent(this, TestActivity.class)));
     }
 
@@ -112,7 +113,7 @@ public final class PhoneActivity extends Activity {
 
     private void applyFix() {
         switch (shown.fix()) {
-            case ALLOW_READING, OPEN_ACCESS -> PhoneState.openAccessSettings(this);
+            case ALLOW_READING, OPEN_ACCESS -> PhoneState.askForAccess(this);
             case RESUME -> PhoneState.setProbeOnly(this, false);
             case CHECK_WATCH -> {
                 watch = PhoneStatus.Watch.CHECKING;

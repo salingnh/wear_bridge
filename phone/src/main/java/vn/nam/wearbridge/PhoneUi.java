@@ -34,6 +34,14 @@ final class PhoneUi {
         return view;
     }
 
+    /** Reading text. A part between two pairs of asterisks is bold. */
+    static TextView paragraph(Activity a, LinearLayout box, String text) {
+        TextView view = text(a, box, "", 16, R.color.text);
+        view.setText(Ui.bold(text));
+        view.setPadding(0, Ui.px(a, 4), 0, Ui.px(a, 4));
+        return view;
+    }
+
     static TextView section(Activity a, LinearLayout box, String title) {
         TextView view = text(a, box, title, 15, R.color.accent);
         view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);

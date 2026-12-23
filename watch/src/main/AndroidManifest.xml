@@ -16,6 +16,8 @@
         <activity android:name=".MessageActivity" android:exported="false"/>
         <activity android:name=".InboxActivity" android:exported="false"/>
         <activity android:name=".CallerSetupActivity" android:exported="false" android:label="Tên trên màn gọi"/>
+        <activity android:name=".CallerGuideActivity" android:exported="false" android:label="Cách bật tên trên màn gọi"/>
+        <activity android:name=".CallerConsentActivity" android:exported="false" android:label="Dịch vụ trợ năng"/>
         <activity android:name=".TestActivity" android:exported="false" android:label="Kiểm tra và chẩn đoán"/>
         <provider android:name=".PreviewProvider" android:authorities="vn.nam.wearbridge.preview" android:exported="false" android:grantUriPermissions="true"/>
         <receiver android:name=".WatchReplyReceiver" android:exported="false"/>
