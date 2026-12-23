@@ -20,12 +20,18 @@ Tên, ảnh và nút trả lời phụ thuộc dữ liệu từng nguồn công 
 Cần JDK 17 hoặc 21, Android SDK Platform 36, Build Tools 35.0.0 và Platform Tools. Nếu máy có nhiều JDK, đặt `JAVA_HOME` về JDK tương thích trước khi chạy. Nếu Android Studio chưa tạo `local.properties`, đặt `ANDROID_HOME` về đường dẫn Android SDK. [Android Gradle Plugin 8.13](https://developer.android.com/build/releases/agp-8-13-0-release-notes)
 
 ```bash
-./gradlew :phone:assembleDebug :watch:assembleDebug :phone:testDebugUnitTest
+./gradlew :phone:assembleDebug :watch:assembleDebug testDebugUnitTest
 adb devices -l
 ./scripts/install-test-pair.sh <serial-điện-thoại> <serial-đồng-hồ>
 ```
 
 APK điện thoại nằm tại `phone/build/outputs/apk/debug/phone-debug.apk`. APK đồng hồ nằm tại `watch/build/outputs/apk/debug/watch-debug.apk`. Cài một cặp APK từ cùng bản build để giữ khớp chữ ký và giao thức. Nếu thiết bị đã cài 0.1 với chứng thư khác, Android sẽ từ chối cập nhật tại chỗ. Gỡ 0.1 sẽ xóa cấu hình app cũ, rồi mới có thể cài 0.2 với chứng thư mới.
+
+### Số phiên bản và gói cho Google Play
+
+`versionCode` được đặt một chỗ trong `build.gradle` theo dạng `<bản phát hành><lần build><thiết bị>`. Bản phát hành là số sau `rc`, lần build từ 0 đến 9, thiết bị là 1 cho điện thoại và 2 cho đồng hồ. Bản rc.29 lần build 0 có mã 2901 cho điện thoại và 2902 cho đồng hồ. Mỗi lần tải lên Google Play cần mã cao hơn lần trước, nên tăng lần build khi sửa cùng một bản. Android không cho cài đè bản có mã thấp hơn. Để quay về rc.28, cần gỡ app và cấp lại quyền.
+
+`./gradlew bundleRelease` tạo hai gói AAB chưa ký. Lệnh báo lỗi khi `privacyPolicyUrl` trong `gradle.properties` để trống. Địa chỉ này là nơi đăng `docs/privacy/index.html`. Phần tiếng Việt của trang phải giống màn **Quyền riêng tư** trong app điện thoại, và có kiểm thử so hai nội dung. Trước khi đăng, thay `[DEVELOPER]` và `[EMAIL]`.
 
 Các bước ghép thiết bị, cấp quyền, thử dữ liệu giả, thử từng nguồn và ghi kết quả nằm trong [KIEM-THU.md](KIEM-THU.md).
 

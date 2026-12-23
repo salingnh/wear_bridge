@@ -1,1 +1,21 @@
 plugins { id 'com.android.application' version '8.13.2' apply false }
+
+// versionCode is <release><build><device>: release 29, build 0 to 9, device 1 for the phone and 2 for the watch.
+// Google Play needs a different code for each device, and every upload needs a higher one than the last.
+def release = 29, build = 0
+ext.appVersionName = '0.2.0-rc.29'
+ext.versionCodeFor = { int device -> release * 100 + build * 10 + device }
+
+ext.privacyUrl = project.property('privacyPolicyUrl').trim()
+subprojects {
+    // Every app bundle task ends in "ReleaseBundle" or "bundleRelease"; APK builds do not run them.
+    tasks.register('checkPrivacyUrl') {
+        def url = rootProject.ext.privacyUrl
+        doLast {
+            if (!url.startsWith('https://')) {
+                throw new GradleException('Set privacyPolicyUrl in gradle.properties to the public address of docs/privacy/index.html before building for Google Play.')
+            }
+        }
+    }
+    tasks.matching { it.name in ['buildReleasePreBundle', 'packageReleaseBundle', 'bundleRelease'] }.configureEach { dependsOn 'checkPrivacyUrl' }
+}

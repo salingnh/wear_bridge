@@ -5,9 +5,10 @@ android {
     defaultConfig {
         applicationId 'vn.nam.wearbridge'
         minSdk 30
-        targetSdk 35
-        versionCode 28
-        versionName '0.2.0-rc.28'
+        targetSdk 36
+        versionCode rootProject.ext.versionCodeFor(1)
+        versionName rootProject.ext.appVersionName
+        resValue 'string', 'privacy_url', rootProject.ext.privacyUrl
     }
     sourceSets.main.java.srcDir rootProject.file('common/src')
     sourceSets.main.res.srcDir rootProject.file('common/res')

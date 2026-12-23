@@ -51,6 +51,7 @@ public final class PhoneActivity extends Activity {
                 14, R.color.text_muted);
         hint.setPadding(0, Ui.px(this, 16), 0, 0);
         PhoneUi.link(this, box, "Tên người gọi trên đồng hồ", () -> startActivity(new Intent(this, CallerGuideActivity.class)));
+        PhoneUi.link(this, box, "Quyền riêng tư", () -> startActivity(new Intent(this, PrivacyActivity.class)));
         PhoneUi.link(this, box, "Kiểm tra và chẩn đoán", () -> startActivity(new Intent(this, TestActivity.class)));
     }
 

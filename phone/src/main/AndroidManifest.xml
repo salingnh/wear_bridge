@@ -8,6 +8,7 @@
         </activity>
         <activity android:name=".ConsentActivity" android:exported="false" android:label="Quyền đọc thông báo"/>
         <activity android:name=".CallerGuideActivity" android:exported="false" android:label="Tên người gọi trên đồng hồ"/>
+        <activity android:name=".PrivacyActivity" android:exported="false" android:label="Quyền riêng tư"/>
         <activity android:name=".TestActivity" android:exported="false" android:label="Kiểm tra và chẩn đoán"/>
         <service android:name=".BridgeListener" android:exported="true" android:label="Wear Bridge" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>

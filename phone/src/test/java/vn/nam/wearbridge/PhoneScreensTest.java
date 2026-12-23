@@ -11,6 +11,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Switch;
 import android.widget.TextView;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
@@ -120,6 +122,13 @@ public final class PhoneScreensTest {
 
     private String copied() {
         return context.getSystemService(ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString();
+    }
+
+    @Test public void thePrivacyPageSaysTheSameAsTheApp() throws Exception {
+        String page = new String(Files.readAllBytes(Paths.get("../docs/privacy/index.html")), "UTF-8");
+        for (String[] part : PrivacyActivity.POLICY) for (String text : part) assertTrue(text, page.contains(">" + text + "<"));
+        Activity policy = Robolectric.buildActivity(PrivacyActivity.class).setup().get();
+        assertNotNull(shown(policy, PrivacyActivity.POLICY[0][1]));
     }
 
     private static Activity consent() {
