@@ -1,6 +1,8 @@
 package vn.nam.wearbridge;
 
 import android.app.Activity;
+import android.app.NotificationManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,10 +28,14 @@ public final class PhoneScreensTest {
     @Test public void freshInstallIsPausedAndSaysSo() {
         assertTrue(PhoneState.probeOnly(context));
         for (PhoneState.Source source : PhoneState.Source.values()) assertFalse(PhoneState.enabled(context, source));
+        assertNotNull(shown(main(), "Chuyển thông báo: đang tạm dừng"));
+        assertNotNull(shown(main(), "Cấp quyền đọc thông báo"));
+        allowReading();
         assertNotNull(shown(main(), RESUME));
     }
 
     @Test public void mainScreenTurnsForwardingBackOn() {
+        allowReading();
         Activity main = main();
         shown(main, RESUME).performClick();
         assertFalse(PhoneState.probeOnly(context));
@@ -60,6 +66,11 @@ public final class PhoneScreensTest {
         assertTrue(texts(test).stream().anyMatch(view -> view.getText().toString().contains("synthetic probe")));
         ((Switch) shown(test, "Chỉ chẩn đoán, không chuyển tin thật")).setChecked(false);
         assertFalse(PhoneState.probeOnly(context));
+    }
+
+    private void allowReading() {
+        shadowOf(context.getSystemService(NotificationManager.class)).setNotificationListenerAccessGranted(
+                new ComponentName(context, BridgeListener.class), true);
     }
 
     private static Activity main() {

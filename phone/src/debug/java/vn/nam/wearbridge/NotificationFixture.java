@@ -28,20 +28,20 @@ public final class NotificationFixture extends BroadcastReceiver {
 
     static void addControls(Activity activity, LinearLayout box) {
         String mockCallId = UUID.randomUUID().toString();
-        Ui.text(activity, box, "Kiểm thử đường truyền", 19);
-        Ui.button(activity, box, "Gửi cuộc gọi giả", () -> send(activity, "call", mockCallId, ""));
-        Ui.button(activity, box, "Kết thúc cuộc gọi giả", () -> send(activity, "clear", mockCallId, ""));
-        Ui.button(activity, box, "Gửi tin chữ giả", () ->
+        PhoneUi.section(activity, box, "Kiểm thử đường truyền");
+        PhoneUi.secondary(activity, box, "Gửi cuộc gọi giả", () -> send(activity, "call", mockCallId, ""));
+        PhoneUi.secondary(activity, box, "Kết thúc cuộc gọi giả", () -> send(activity, "clear", mockCallId, ""));
+        PhoneUi.secondary(activity, box, "Gửi tin chữ giả", () ->
                 send(activity, "msg", UUID.randomUUID().toString(), "Chào từ điện thoại thử nghiệm."));
-        Ui.button(activity, box, "Gửi ảnh giả", () -> PhoneState.send(activity.getApplicationContext(),
+        PhoneUi.secondary(activity, box, "Gửi ảnh giả", () -> PhoneState.send(activity.getApplicationContext(),
                 new Packet("msg", UUID.randomUUID().toString(), "Kiểm thử", "Lan (giả)", "Ảnh kiểm thử",
                         System.currentTimeMillis(), DemoImage.jpeg()), () -> true));
-        Ui.text(activity, box, "Kiểm thử qua thông báo Android", 19);
-        Ui.text(activity, box, "Cần quyền Truy cập thông báo và quyền đăng thông báo trên điện thoại. Có thể giữ chế độ chỉ chẩn đoán khi dùng dữ liệu giả.", 14);
-        Ui.button(activity, box, "Đăng cuộc gọi Android thử", () -> runFixture(activity, () -> postCall(activity)));
-        Ui.button(activity, box, "Kết thúc cuộc gọi Android thử", () -> endCall(activity));
-        Ui.button(activity, box, "Đăng tin chữ có trả lời", () -> runFixture(activity, () -> postMessage(activity, false)));
-        Ui.button(activity, box, "Đăng tin ảnh có trả lời", () -> runFixture(activity, () -> postMessage(activity, true)));
+        PhoneUi.section(activity, box, "Kiểm thử qua thông báo Android");
+        PhoneUi.text(activity, box, "Cần quyền Truy cập thông báo và quyền đăng thông báo trên điện thoại. Có thể giữ chế độ chỉ chẩn đoán khi dùng dữ liệu giả.", 14, R.color.text_muted);
+        PhoneUi.secondary(activity, box, "Đăng cuộc gọi Android thử", () -> runFixture(activity, () -> postCall(activity)));
+        PhoneUi.secondary(activity, box, "Kết thúc cuộc gọi Android thử", () -> endCall(activity));
+        PhoneUi.secondary(activity, box, "Đăng tin chữ có trả lời", () -> runFixture(activity, () -> postMessage(activity, false)));
+        PhoneUi.secondary(activity, box, "Đăng tin ảnh có trả lời", () -> runFixture(activity, () -> postMessage(activity, true)));
     }
 
     private static void runFixture(Activity activity, Runnable action) {

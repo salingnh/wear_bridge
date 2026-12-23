@@ -16,8 +16,6 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import android.widget.LinearLayout;
-import android.widget.Switch;
-import android.widget.TextView;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -28,8 +26,8 @@ public final class WatchActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable updateCalls = this::renderCalls;
     private LinearLayout calls;
-    private TextView status;
     private boolean settings;
+    private boolean refused;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -47,22 +45,24 @@ public final class WatchActivity extends Activity {
         settings = true;
         LinearLayout box = WatchUi.screen(this);
         WatchUi.heading(this, box, "Cài đặt");
-        status = Ui.text(this, box, "", 14);
-        Ui.button(this, box, "Cho phép thông báo", () -> {
-            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
-            else refresh();
-        });
-        Switch priority = new Switch(this);
-        priority.setText("Ưu tiên tin nhắn");
-        priority.setMinHeight(Ui.px(this, 48));
-        priority.setChecked(WatchReceiver.priorityMessages(this));
-        priority.setOnCheckedChangeListener((button, checked) -> WatchReceiver.setPriorityMessages(this, checked));
-        box.addView(priority);
+        notificationPermission(box);
+        WatchUi.toggle(this, box, "Ưu tiên tin nhắn", WatchReceiver.priorityMessages(this),
+                (button, checked) -> WatchReceiver.setPriorityMessages(this, checked));
         callerBanner(box);
         WatchUi.row(this, box, "Kiểm tra và chẩn đoán", "", () -> startActivity(new Intent(this, TestActivity.class)));
-        Ui.button(this, box, "Về thông báo", this::showNotifications);
-        refresh();
+        WatchUi.row(this, box, "Về danh sách tin", "", this::showNotifications);
+    }
+
+    private void notificationPermission(LinearLayout box) {
+        if (manager().areNotificationsEnabled()) {
+            WatchUi.info(this, box, "Hiện thông báo", "Đang bật.");
+        } else if (Build.VERSION.SDK_INT >= 33 && !refused
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            WatchUi.row(this, box, "Hiện thông báo", "Đang tắt nên không có tin nào hiện. Chạm để bật.",
+                    () -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3));
+        } else {
+            WatchUi.info(this, box, "Hiện thông báo", "Đang tắt. Bật cho Wear Bridge trong phần cài đặt ứng dụng của đồng hồ.");
+        }
     }
 
     private void callerBanner(LinearLayout box) {
@@ -71,7 +71,7 @@ public final class WatchActivity extends Activity {
         String state = on ? "Đang bật. Tên chỉ hiện khi đồng hồ đã mở khóa."
                 : page == null ? "Đang tắt. Đồng hồ này không có trang cài đặt để bật."
                 : "Đang tắt. Chạm để mở trang cấp quyền.";
-        if (page == null) Ui.text(this, box, "Tên trên màn gọi\n" + state, 14);
+        if (page == null) WatchUi.info(this, box, "Tên trên màn gọi", state);
         else WatchUi.row(this, box, "Tên trên màn gọi", state, () -> startActivity(page));
     }
 
@@ -98,16 +98,20 @@ public final class WatchActivity extends Activity {
             WatchUi.row(this, box, source.getKey().isEmpty() ? "Tin nhắn" : source.getKey(),
                     Packet.crop(body, 64), () -> startActivity(MessageInbox.open(this, source.getKey())));
         }
+        boolean empty = sources.isEmpty();
         for (StatusBarNotification active : manager().getActiveNotifications()) {
             // Cards can outlive the messages in memory when Wear OS stops this process.
             if (!MessageInbox.isCard(active)) continue;
             Notification notification = active.getNotification();
             String app = MessageInbox.app(notification);
             if (sources.containsKey(app)) continue;
+            empty = false;
             String text = notification.extras.getCharSequence(Notification.EXTRA_TEXT, "").toString();
             WatchUi.row(this, box, app, text.isEmpty() ? "Ảnh xem trước" : text,
                     () -> open(MessageInbox.open(notification)));
         }
+        if (!manager().areNotificationsEnabled()) notificationPermission(box);
+        else if (empty) WatchUi.caption(this, box, "Chưa có tin nào. Tin mới từ điện thoại sẽ hiện ở đây trong 5 phút.");
         WatchUi.row(this, box, "Cài đặt", "", this::showSettings);
         renderCalls();
     }
@@ -164,13 +168,13 @@ public final class WatchActivity extends Activity {
         if (settings) showSettings();
         else showNotifications();
     }
-    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
-        super.onRequestPermissionsResult(r,p,g);
-        refresh();
-    }
-    private void refresh() {
-        if (status == null) return;
-        boolean allowed = manager().areNotificationsEnabled();
-        status.setText(allowed ? "Thông báo: đã bật" : "Thông báo: chưa bật");
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        // Android stops asking after a second refusal, so another tap would do nothing.
+        refused = results.length > 0 && results[0] != PackageManager.PERMISSION_GRANTED
+                && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS);
+        if (settings) showSettings();
+        else showNotifications();
     }
 }

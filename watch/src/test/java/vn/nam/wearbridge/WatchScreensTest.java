@@ -1,6 +1,7 @@
 package vn.nam.wearbridge;
 
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
@@ -10,13 +11,14 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
-public final class TestScreenTest {
+public final class WatchScreensTest {
     @Test public void settingsKeepRealSettingsAndLinkToTheTestScreen() {
         WatchReceiver.last = "synthetic event";
         Bundle state = new Bundle();
@@ -30,6 +32,20 @@ public final class TestScreenTest {
                 shadowOf(settings).getNextStartedActivity().getComponent().getClassName());
         Activity test = Robolectric.buildActivity(TestActivity.class).setup().get();
         assertNotNull(containing(test, "synthetic event"));
+    }
+
+    @Test public void emptyListSaysWhyItIsEmpty() {
+        var manager = shadowOf(RuntimeEnvironment.getApplication().getSystemService(NotificationManager.class));
+        manager.setNotificationsEnabled(true);
+        assertNotNull(containing(list(), "Chưa có tin nào"));
+        manager.setNotificationsEnabled(false);
+        Activity off = list();
+        assertNull(containing(off, "Chưa có tin nào"));
+        assertTrue(containing(off, "Hiện thông báo").getText().toString().contains("Đang tắt"));
+    }
+
+    private static Activity list() {
+        return Robolectric.buildActivity(WatchActivity.class).setup().get();
     }
 
     private static TextView containing(Activity activity, String text) {

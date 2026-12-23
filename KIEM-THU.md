@@ -5,7 +5,7 @@
 1. Ghép Watch8 với S24 Ultra trong Galaxy Wearable và giữ Bluetooth bật. Để sẵn một tài khoản hoặc điện thoại phụ làm người gửi, người gọi và người nhận trả lời. Dùng tên thử và ảnh không chứa thông tin cá nhân.
 2. Bật USB debugging trên S24, cắm cáp dữ liệu rồi cấp quyền cho máy phát triển. Trên Watch8, bật Wireless debugging. Dùng cổng ghép cho `adb pair` và cổng kết nối hiển thị ở màn hình Wireless debugging cho `adb connect`. Đây là kết nối từ máy phát triển phục vụ cài đặt. [Gỡ lỗi Wear OS qua Wi-Fi](https://developer.android.com/training/wearables/get-started/debug-wifi)
 3. Chạy `adb devices -l`. Cả hai thiết bị phải ở trạng thái `device`. Build hai APK và chạy script theo [README](README.md). Script kiểm tra tính năng Android Wear của thiết bị thứ hai và từ chối vai trò bị đảo.
-4. Mở Wear Bridge trên Watch8, bấm **Cho phép thông báo**. Trên S24, mở Wear Bridge và cấp **Truy cập thông báo**. Giữ chế độ chỉ chẩn đoán trong hai bước kiểm thử giả. Màn chính báo đang tạm dừng khi chế độ này bật.
+4. Mở Wear Bridge trên Watch8, chạm **Hiện thông báo** để cho phép. Trên S24, mở Wear Bridge và bấm **Cấp quyền đọc thông báo**. Giữ chế độ chỉ chẩn đoán trong hai bước kiểm thử giả. Màn chính báo đang tạm dừng khi chế độ này bật.
 5. Để phân biệt thông báo do Wear Bridge tạo với thông báo nhân bản sẵn của Samsung, kiểm tra tên app trên đồng hồ. Nếu cần cô lập trong bước thử app thật, có thể tắt riêng kênh chuyển thông báo của nguồn đó sang đồng hồ trong Galaxy Wearable và bật lại sau khi thử. Giữ thông báo của nguồn trên điện thoại.
 
 Nếu chưa có Watch8, có thể dùng Android Studio Device Manager. Tạo một AVD Android có Google Play và một AVD Wear OS 6, rồi chạy **Pair Wearable**. Tiếp tục các bước với hai serial ADB. Kết quả AVD xác minh luồng chung. Hành vi One UI, ứng dụng Samsung, SIM và các app OTT cần chạy riêng trên cặp thật. [Ghép thiết bị với Wear OS Emulator](https://developer.android.com/training/wearables/get-started/connect-phone)
@@ -169,6 +169,25 @@ adb -s <serial-điện-thoại> logcat -d -v time -s WearBridgeCall:I
 | `text_ended_or_outgoing` | Chữ cho biết đã nhỡ, đã kết thúc hoặc gọi đi |
 | `no_call_category` | Không có category cuộc gọi |
 | `no_incoming_text` | Zalo: chữ không cho biết đang reo |
+
+### Màn chính và màn chia sẻ trên S24
+
+Khung đầu màn chính chỉ nêu việc đầu tiên cần xử lý, kèm một nút.
+
+| Dòng đầu | Ý nghĩa | Nút |
+| --- | --- | --- |
+| **Đang hoạt động** | Có quyền đọc, Android đã kết nối, không tạm dừng, có ứng dụng được bật và đúng một đồng hồ ở gần | Không có |
+| **Chưa hoạt động** | Chưa cấp quyền đọc thông báo | **Cấp quyền đọc thông báo** |
+| **Đang tạm dừng** | Chế độ chỉ chẩn đoán đang bật | **Bật chuyển thông báo** |
+| **Chưa chọn ứng dụng** | Mọi công tắc đều tắt | Không có |
+| **Đang khởi động…** | Android chưa kết nối trình đọc thông báo | **Mở cài đặt quyền** |
+| **Không thấy đồng hồ**, **Có nhiều đồng hồ** | Kết quả lần kiểm tra gần nhất | **Kiểm tra lại** |
+| **Chưa kiểm tra được đồng hồ** | Không có câu trả lời trong 5 giây. Không có nghĩa là thiếu đồng hồ | **Kiểm tra lại** |
+
+1. Mở app khi mọi thứ bình thường. Kiểm **Đang hoạt động**. Tắt Bluetooth trên đồng hồ, chờ khoảng 15 giây rồi kiểm dòng này đổi. Bật lại và kiểm lần nữa.
+2. Trong **Kiểm tra và chẩn đoán**, bật **Chỉ chẩn đoán** rồi quay lại. Kiểm màn chính báo đang tạm dừng, sau đó bấm **Bật chuyển thông báo**.
+3. Chia sẻ một ảnh thử sang Wear Bridge khi có đồng hồ và khi không có đồng hồ. Khi không có, màn chia sẻ nêu lý do và không báo đã gửi.
+4. Xem hai màn ở giao diện sáng, tối, cỡ chữ lớn nhất và xoay ngang.
 
 ### Thẻ cuộc trò chuyện trên Watch8
 

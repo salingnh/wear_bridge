@@ -11,7 +11,9 @@ import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
 
 final class WatchUi {
@@ -24,76 +26,141 @@ final class WatchUi {
     static final int TEXT = 0xfffff4e3;
     static final int MUTED = 0xffc4d6ce;
 
+    /** A scrolling column whose first and last items stay clear of the round edge. */
     static LinearLayout screen(Activity activity) {
         activity.getWindow().getDecorView().setBackgroundColor(BACKGROUND);
-        LinearLayout box = Ui.column(activity, 26);
-        box.setPadding(Ui.px(activity, 26), Ui.px(activity, 24),
-                Ui.px(activity, 26), Ui.px(activity, 36));
+        LinearLayout box = Ui.column(activity);
+        int width = activity.getResources().getDisplayMetrics().widthPixels;
+        box.setPadding(Math.round(width * .115f), Math.round(width * .12f), Math.round(width * .115f), Math.round(width * .2f));
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         return box;
     }
 
     static void heading(Activity activity, LinearLayout box, String title) {
-        TextView view = label(activity, box, title, 22, false);
+        TextView view = label(activity, box, title, 20, false);
         view.setGravity(Gravity.CENTER);
         view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        view.setPadding(Ui.px(activity, 8), 0, Ui.px(activity, 8), Ui.px(activity, 2));
         view.setAccessibilityHeading(true);
     }
 
     static TextView label(Activity activity, LinearLayout box, String text, int size, boolean secondary) {
         TextView view = Ui.text(activity, box, text, size);
         view.setTextColor(secondary ? MUTED : TEXT);
+        // The Wear OS default for plain text is a thin, narrow font.
+        view.setTypeface(Typeface.DEFAULT);
         view.setPadding(0, Ui.px(activity, 2), 0, Ui.px(activity, 2));
         return view;
     }
 
     static void caption(Activity activity, LinearLayout box, String text) {
-        label(activity, box, text, 14, true).setGravity(Gravity.CENTER);
+        TextView view = label(activity, box, text, 14, true);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(0, 0, 0, Ui.px(activity, 4));
+    }
+
+    static void expired(Activity activity, LinearLayout box) {
+        caption(activity, box, "Tin nhắn đã hết hạn sau 5 phút. Xem tin trên điện thoại.");
+    }
+
+    /** Small text above a bubble or below a control. */
+    static void note(Activity activity, LinearLayout box, String text) {
+        label(activity, box, text, 14, true).setPadding(Ui.px(activity, 12), Ui.px(activity, 6), Ui.px(activity, 12), Ui.px(activity, 2));
     }
 
     static void bubble(Activity activity, LinearLayout box, String text) {
         TextView view = label(activity, box, text, 16, false);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
         params.gravity = Gravity.START;
-        params.bottomMargin = Ui.px(activity, 4);
+        params.topMargin = Ui.px(activity, 6);
         view.setLayoutParams(params);
         view.setPadding(Ui.px(activity, 12), Ui.px(activity, 7), Ui.px(activity, 12), Ui.px(activity, 7));
         view.setBackground(rounded(activity, SURFACE));
     }
 
     static Button action(Activity activity, LinearLayout box, String text, int color, Runnable click) {
-        Button button = Ui.button(activity, box, text, click);
+        Button button = button(activity, box, text, color, click);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) button.getLayoutParams();
+        params.topMargin = Ui.px(activity, 8);
+        params.leftMargin = params.rightMargin = Ui.px(activity, 22);
+        return button;
+    }
+
+    /** Two equal choices next to each other, so both are visible without scrolling. */
+    static void choice(Activity activity, LinearLayout box, String first, Runnable onFirst, String second, Runnable onSecond) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setBaselineAligned(false);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = Ui.px(activity, 5);
-        if (color != SURFACE) {
-            params.leftMargin = Ui.px(activity, 22);
-            params.rightMargin = Ui.px(activity, 22);
+        params.topMargin = Ui.px(activity, 8);
+        box.addView(row, params);
+        Button left = button(activity, row, first, MINT, onFirst), right = button(activity, row, second, CORAL, onSecond);
+        for (Button button : new Button[]{left, right}) {
+            LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, -1, 1);
+            half.leftMargin = button == right ? Ui.px(activity, 6) : 0;
+            button.setLayoutParams(half);
+            button.setPadding(Ui.px(activity, 4), Ui.px(activity, 6), Ui.px(activity, 4), Ui.px(activity, 6));
         }
-        button.setLayoutParams(params);
-        button.setMinHeight(Ui.px(activity, 48));
-        button.setMinimumHeight(Ui.px(activity, 48));
+    }
+
+    static Button row(Activity activity, LinearLayout box, String title, String detail, Runnable click) {
+        Button button = button(activity, box, title, SURFACE, click);
+        button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        if (!detail.isEmpty()) {
+            button.setTypeface(Typeface.DEFAULT);
+            button.setText(titled(title, detail));
+        }
+        return button;
+    }
+
+    /** Looks like a row but only states something. */
+    static void info(Activity activity, LinearLayout box, String title, String detail) {
+        surface(activity, label(activity, box, "", 16, false)).setText(titled(title, detail));
+    }
+
+    static Switch toggle(Activity activity, LinearLayout box, String title, boolean on,
+            CompoundButton.OnCheckedChangeListener changed) {
+        Switch toggle = new Switch(activity);
+        box.addView(toggle);
+        toggle.setTextSize(16);
+        toggle.setTextColor(TEXT);
+        toggle.setText(title);
+        toggle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        toggle.setChecked(on);
+        toggle.setOnCheckedChangeListener(changed);
+        surface(activity, toggle);
+        return toggle;
+    }
+
+    private static Button button(Activity activity, LinearLayout box, String text, int color, Runnable click) {
+        Button button = Ui.button(activity, box, text, click);
         button.setTextSize(16);
         button.setTextColor(color == SURFACE ? TEXT : BACKGROUND);
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        button.setPadding(Ui.px(activity, 12), Ui.px(activity, 6), Ui.px(activity, 12), Ui.px(activity, 6));
-        button.setBackgroundTintList(null);
+        button.setStateListAnimator(null);
+        surface(activity, button);
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x42658179), rounded(activity, color), null));
         return button;
     }
 
-    static Button row(Activity activity, LinearLayout box, String title, String detail, Runnable click) {
-        Button button = action(activity, box, title, SURFACE, click);
-        button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        if (!detail.isEmpty()) {
-            SpannableString text = new SpannableString(title + "\n" + detail);
-            int start = title.length() + 1;
-            text.setSpan(new StyleSpan(Typeface.BOLD), 0, title.length(), 0);
-            text.setSpan(new RelativeSizeSpan(0.84f), start, text.length(), 0);
-            text.setSpan(new ForegroundColorSpan(MUTED), start, text.length(), 0);
-            button.setTypeface(Typeface.DEFAULT);
-            button.setText(text);
-        }
-        return button;
+    private static TextView surface(Activity activity, TextView view) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = Ui.px(activity, 6);
+        view.setLayoutParams(params);
+        view.setGravity(view instanceof Button && !(view instanceof Switch) ? Gravity.CENTER : Gravity.START | Gravity.CENTER_VERTICAL);
+        view.setMinHeight(Ui.px(activity, 48));
+        view.setMinimumHeight(Ui.px(activity, 48));
+        view.setPadding(Ui.px(activity, 14), Ui.px(activity, 7), Ui.px(activity, 14), Ui.px(activity, 7));
+        view.setBackground(rounded(activity, SURFACE));
+        return view;
+    }
+
+    private static CharSequence titled(String title, String detail) {
+        SpannableString text = new SpannableString(title + "\n" + detail);
+        int start = title.length() + 1;
+        text.setSpan(new StyleSpan(Typeface.BOLD), 0, title.length(), 0);
+        text.setSpan(new RelativeSizeSpan(0.875f), start, text.length(), 0);
+        text.setSpan(new ForegroundColorSpan(MUTED), start, text.length(), 0);
+        return text;
     }
 
     private static GradientDrawable rounded(Activity activity, int color) {

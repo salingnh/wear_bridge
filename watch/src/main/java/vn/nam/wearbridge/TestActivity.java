@@ -17,7 +17,7 @@ public final class TestActivity extends Activity {
         status = WatchUi.label(this, box, "", 14, true);
         WatchUi.row(this, box, "Làm mới", "", this::refresh);
         CardFixture.addControls(this, box, this::refresh);
-        WatchUi.label(this, box, "Để thử cả đường truyền, gửi một tin giả từ Wear Bridge bản thử nghiệm trên điện thoại.", 13, true);
+        WatchUi.note(this, box, "Để thử cả đường truyền, gửi một tin giả từ Wear Bridge bản thử nghiệm trên điện thoại.");
     }
 
     @Override protected void onResume() {

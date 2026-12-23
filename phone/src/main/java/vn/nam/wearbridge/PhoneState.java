@@ -1,13 +1,19 @@
 package vn.nam.wearbridge;
 
+import android.app.Activity;
+import android.app.NotificationManager;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import com.google.android.gms.wearable.*;
 import java.util.Set;
-import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 final class PhoneState {
     enum Source {
@@ -56,6 +62,21 @@ final class PhoneState {
     }
     static boolean probeOnly(Context c) { return config(c).getBoolean("probe_only", true); }
     static void setProbeOnly(Context c, boolean only) { config(c).edit().putBoolean("probe_only", only).apply(); }
+    static boolean canRead(Context c) {
+        return c.getSystemService(NotificationManager.class)
+                .isNotificationListenerAccessGranted(new ComponentName(c, BridgeListener.class));
+    }
+    static void openAccessSettings(Activity activity) {
+        activity.startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+    }
+    /** Answers once on the main thread, with UNKNOWN when the system gives no answer in time. */
+    static void checkWatch(Context c, Consumer<PhoneStatus.Watch> answer) {
+        AtomicBoolean answered = new AtomicBoolean();
+        Consumer<PhoneStatus.Watch> first = watch -> { if (answered.compareAndSet(false, true)) answer.accept(watch); };
+        MAIN.postDelayed(() -> first.accept(PhoneStatus.Watch.UNKNOWN), 5_000);
+        nodes(c, nodes -> first.accept(PhoneStatus.Watch.nearby(nodes.stream().filter(Node::isNearby).count())),
+                () -> first.accept(PhoneStatus.Watch.UNKNOWN));
+    }
     static void nodes(Context c, Consumer<Set<Node>> ok, Runnable failure) {
         Wearable.getCapabilityClient(c).getCapability(Packet.CAPABILITY, CapabilityClient.FILTER_REACHABLE)
             .addOnSuccessListener(info -> ok.accept(info.getNodes())).addOnFailureListener(e -> failure.run());

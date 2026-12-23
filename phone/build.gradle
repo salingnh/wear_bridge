@@ -6,8 +6,8 @@ android {
         applicationId 'vn.nam.wearbridge'
         minSdk 30
         targetSdk 35
-        versionCode 27
-        versionName '0.2.0-rc.27'
+        versionCode 28
+        versionName '0.2.0-rc.28'
     }
     sourceSets.main.java.srcDir rootProject.file('common/src')
     sourceSets.main.res.srcDir rootProject.file('common/res')
@@ -15,6 +15,7 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    testOptions.unitTests.includeAndroidResources = true
     buildTypes {
         release {
             minifyEnabled true

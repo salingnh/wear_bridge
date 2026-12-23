@@ -69,6 +69,9 @@ public final class BridgeListener extends NotificationListenerService {
         }
     }
 
+    /** Android has connected the listener, so notifications reach this app. */
+    static boolean isListening() { return connected != null; }
+
     @Override public void onListenerConnected() {
         connection = new Object();
         connected = this;

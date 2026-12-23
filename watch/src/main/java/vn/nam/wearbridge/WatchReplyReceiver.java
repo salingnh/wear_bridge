@@ -107,7 +107,7 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
             try {
                 if (PENDING.remove(key, attempt)) {
                     finish(context, key, request.id, call, attempt, "",
-                            "Chưa nhận được kết quả từ S24. Kiểm tra ứng dụng gốc trước khi thử lại.");
+                            "Chưa nhận được kết quả từ điện thoại. Kiểm tra ứng dụng gốc trước khi thử lại.");
                 }
             } finally {
                 async.finish();
@@ -121,7 +121,7 @@ public final class WatchReplyReceiver extends BroadcastReceiver {
                     try {
                         Packet receipt = task.isSuccessful()
                                 ? actionResponse(request, task.getResult(), System.currentTimeMillis()) : null;
-                        String text = receipt == null ? "Không nhận được kết quả hợp lệ từ S24."
+                        String text = receipt == null ? "Không nhận được kết quả hợp lệ từ điện thoại."
                                 : receiptText(receipt);
                         finish(context, key, request.id, call, attempt, receipt == null ? "" : receipt.text, text);
                     } finally {

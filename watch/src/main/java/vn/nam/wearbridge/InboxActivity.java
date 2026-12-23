@@ -11,6 +11,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 import java.util.ArrayList;
@@ -93,7 +94,7 @@ public final class InboxActivity extends Activity {
         List<Row> rows = threads.get(selected);
         if (rows == null) {
             WatchUi.heading(this, box, app.isEmpty() ? "Tin nhắn" : app);
-            if (threads.isEmpty()) WatchUi.caption(this, box, "Tin nhắn đã hết hạn.");
+            if (threads.isEmpty()) WatchUi.expired(this, box);
             for (var thread : threads.entrySet()) {
                 Row latest = thread.getValue().get(0);
                 String label = !latest.direct && latest.conversation.isEmpty() && !latest.sender.isEmpty()
@@ -114,7 +115,7 @@ public final class InboxActivity extends Activity {
         for (int i = rows.size() - 1; i >= 0; i--) {
             Row row = rows.get(i);
             if (!headerNamesSender && !row.sameSender(previous)) {
-                WatchUi.label(this, box, row.sender.isEmpty() ? "Không rõ người gửi" : row.sender, 13, true);
+                WatchUi.note(this, box, row.sender.isEmpty() ? "Không rõ người gửi" : row.sender);
             }
             if (!row.text.isEmpty()) WatchUi.bubble(this, box, row.text);
             if (row.photo != null) {
@@ -123,7 +124,7 @@ public final class InboxActivity extends Activity {
             }
             previous = row;
             if (!row.sent.isEmpty()) {
-                WatchUi.label(this, box, "Bạn", 13, true);
+                WatchUi.note(this, box, "Bạn");
                 WatchUi.bubble(this, box, row.sent);
                 previous = null;
             }
@@ -197,7 +198,11 @@ public final class InboxActivity extends Activity {
         EditText input = new EditText(this);
         input.setHint("Tin nhắn");
         input.setSingleLine(true);
-        new AlertDialog.Builder(this).setTitle("Trả lời").setMessage(destination(latest)).setView(input)
+        // Keeps the field clear of the round edge.
+        FrameLayout field = new FrameLayout(this);
+        field.setPadding(Ui.px(this, 26), 0, Ui.px(this, 26), 0);
+        field.addView(input);
+        new AlertDialog.Builder(this).setTitle("Trả lời").setMessage(destination(latest)).setView(field)
                 .setNegativeButton("Hủy", null)
                 .setPositiveButton("Gửi", (dialog, button) -> {
                     String text = input.getText().toString().trim();

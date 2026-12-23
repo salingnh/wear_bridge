@@ -1,42 +1,54 @@
 package vn.nam.wearbridge;
 
 import android.app.Activity;
+import android.content.Context;
+import android.graphics.Insets;
+import android.view.Gravity;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 final class Ui {
-    static LinearLayout column(Activity a, int pad) {
-        ScrollView scroller = new ScrollView(a);
+    private static final int MAX_WIDTH = 600;
+
+    /** A scrolling column. It stays below the status bar and scrolls behind the navigation bar. */
+    static LinearLayout column(Activity a) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
-        int pp = px(a, pad);
-        box.setPadding(pp, pp, pp, pp);
+        boolean wide = a.getResources().getConfiguration().screenWidthDp > MAX_WIDTH;
+        ScrollView scroller = new ScrollView(a);
         scroller.setClipToPadding(false);
+        scroller.addView(box, new FrameLayout.LayoutParams(wide ? px(a, MAX_WIDTH) : ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
+        FrameLayout root = new FrameLayout(a);
+        root.addView(scroller);
         a.getWindow().setDecorFitsSystemWindows(false);
-        scroller.setOnApplyWindowInsetsListener((view, insets) -> {
-            android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            view.setPadding(safe.left, safe.top, safe.right, 0);
+            scroller.setPadding(0, 0, 0, safe.bottom);
             return insets;
         });
-        scroller.addView(box);
-        a.setContentView(scroller);
+        a.setContentView(root);
         return box;
     }
-    static int px(Activity a, int dp) {
-        return Math.round(dp * a.getResources().getDisplayMetrics().density);
+
+    static int px(Context context, int dp) {
+        return Math.round(dp * context.getResources().getDisplayMetrics().density);
     }
+
     static TextView text(Activity a, LinearLayout into, String s, int size) {
         TextView v = new TextView(a);
         v.setText(s);
         v.setTextSize(size);
-        v.setPadding(0, px(a, 5), 0, px(a, 5));
         into.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return v;
     }
+
     static Button button(Activity a, LinearLayout into, String label, Runnable click) {
         Button b = new Button(a);
         b.setText(label);

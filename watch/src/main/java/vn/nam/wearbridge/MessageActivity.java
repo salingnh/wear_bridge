@@ -24,7 +24,7 @@ public final class MessageActivity extends Activity {
         long now = System.currentTimeMillis();
         long expires = intent.getLongExtra(EXPIRES, 0);
         if (expires <= now) {
-            WatchUi.caption(this, box, "Tin nhắn đã hết hạn.");
+            WatchUi.expired(this, box);
             return;
         }
         String sender = intent.getStringExtra(SENDER);
@@ -41,7 +41,12 @@ public final class MessageActivity extends Activity {
     private void loadPreview(LinearLayout box, byte[] jpeg, long expires) {
         previewWorker = new Thread(() -> {
             Bitmap bitmap = WatchReceiver.decodePreview(jpeg);
-            if (bitmap == null) return;
+            if (bitmap == null) {
+                runOnUiThread(() -> {
+                    if (!isDestroyed()) WatchUi.caption(this, box, "Không đọc được ảnh. Mở ảnh trên điện thoại.");
+                });
+                return;
+            }
             if (Thread.currentThread().isInterrupted()) {
                 bitmap.recycle();
                 return;
@@ -55,8 +60,10 @@ public final class MessageActivity extends Activity {
                 image.setContentDescription("Ảnh trong tin nhắn");
                 image.setAdjustViewBounds(true);
                 image.setImageBitmap(bitmap);
-                box.addView(image, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                params.topMargin = Ui.px(this, 6);
+                box.addView(image, params);
             });
         }, "wear-message-preview");
         previewWorker.start();

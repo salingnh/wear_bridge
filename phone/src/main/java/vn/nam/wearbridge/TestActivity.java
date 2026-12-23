@@ -1,11 +1,8 @@
 package vn.nam.wearbridge;
 
 import android.app.Activity;
-import android.app.NotificationManager;
-import android.content.ComponentName;
 import android.os.Bundle;
 import android.widget.LinearLayout;
-import android.widget.Switch;
 import android.widget.TextView;
 
 /** Everything used to find a fault: what was last read, sent and received, and test data in debug builds. */
@@ -14,11 +11,13 @@ public final class TestActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        LinearLayout box = Ui.column(this, 22);
-        Ui.text(this, box, "Kiểm tra và chẩn đoán", 24);
-        status = Ui.text(this, box, "", 15);
-        Ui.button(this, box, "Làm mới trạng thái", this::refresh);
-        Ui.button(this, box, "Kiểm tra đồng hồ ở gần", () -> PhoneState.nodes(this, nodes -> {
+        LinearLayout box = PhoneUi.screen(this, "Kiểm tra và chẩn đoán");
+        PhoneUi.section(this, box, "Lần gần nhất");
+        LinearLayout last = PhoneUi.card(this, box);
+        PhoneUi.padded(this, last);
+        status = PhoneUi.text(this, last, "", 15, R.color.text);
+        PhoneUi.secondary(this, box, "Làm mới trạng thái", this::refresh);
+        PhoneUi.secondary(this, box, "Kiểm tra đồng hồ ở gần", () -> PhoneState.nodes(this, nodes -> {
             long count = nodes.stream().filter(node -> node.isNearby()).count();
             PhoneState.lastRoute = "Số đồng hồ gần có app: " + count + ". Cần đúng 1 để gửi.";
             refresh();
@@ -26,11 +25,10 @@ public final class TestActivity extends Activity {
             PhoneState.lastRoute = "Không có kết nối Data Layer.";
             refresh();
         }));
-        Switch probe = new Switch(this);
-        probe.setText("Chỉ chẩn đoán, không chuyển tin thật");
-        probe.setChecked(PhoneState.probeOnly(this));
-        probe.setOnCheckedChangeListener((button, checked) -> PhoneState.setProbeOnly(this, checked));
-        box.addView(probe);
+        PhoneUi.secondary(this, box, "Mở cài đặt quyền đọc thông báo", () -> PhoneState.openAccessSettings(this));
+        PhoneUi.section(this, box, "Chế độ");
+        PhoneUi.toggle(this, PhoneUi.card(this, box), "Chỉ chẩn đoán, không chuyển tin thật", PhoneState.probeOnly(this),
+                (button, checked) -> PhoneState.setProbeOnly(this, checked));
         NotificationFixture.addControls(this, box);
     }
 
@@ -40,9 +38,7 @@ public final class TestActivity extends Activity {
     }
 
     private void refresh() {
-        boolean allowed = getSystemService(NotificationManager.class)
-                .isNotificationListenerAccessGranted(new ComponentName(this, BridgeListener.class));
-        status.setText("Quyền đọc: " + (allowed ? "đã bật" : "chưa bật") + "\n"
+        status.setText("Quyền đọc: " + (PhoneState.canRead(this) ? "đã bật" : "chưa bật") + "\n"
                 + PhoneState.lastProbe + "\n" + PhoneState.lastRoute + "\n" + PhoneState.lastWatchAction
                 + "\n" + PhoneState.lastCallCheck);
     }

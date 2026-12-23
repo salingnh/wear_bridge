@@ -35,11 +35,10 @@ public final class CallActivity extends Activity {
         WatchUi.heading(this, box, call.extras.getCharSequence(Notification.EXTRA_TITLE, "Cuộc gọi đến").toString());
         WatchUi.caption(this, box, "Cuộc gọi đến");
         if (!hasControls(call)) {
-            WatchUi.caption(this, box, "Thao tác trên điện thoại");
+            WatchUi.caption(this, box, "Nghe hoặc từ chối trên điện thoại.");
             return;
         }
-        WatchUi.action(this, box, "Nhận", WatchUi.MINT, () -> send(0));
-        WatchUi.action(this, box, "Từ chối", WatchUi.CORAL, () -> send(1));
+        WatchUi.choice(this, box, "Nhận", () -> send(0), "Từ chối", () -> send(1));
     }
 
     private static boolean hasControls(Notification call) {
@@ -58,7 +57,7 @@ public final class CallActivity extends Activity {
         } catch (PendingIntent.CanceledException ignored) {
             box.removeAllViews();
             WatchUi.heading(this, box, "Nút đã hết hiệu lực");
-            WatchUi.caption(this, box, "Thao tác trên điện thoại");
+            WatchUi.caption(this, box, "Nghe hoặc từ chối trên điện thoại.");
         }
     }
 
