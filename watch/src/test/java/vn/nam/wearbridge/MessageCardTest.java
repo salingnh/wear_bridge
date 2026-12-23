@@ -60,13 +60,21 @@ public final class MessageCardTest {
         assertNotEquals(messages().get(0).getSenderPerson().getKey(), messages().get(1).getSenderPerson().getKey());
     }
 
-    @Test public void directCardUsesThePersonAsTitleAndTheAppAsTheOnlyLabel() throws Exception {
+    @Test public void directCardNamesThePersonOnMessagesAndTheAppOnlyInTheTitle() throws Exception {
         String longName = "Nguyễn Hoàng Phương Uyên Trần Thị Thanh";
         post("a", longName, "Chào", 0, null, thread, lan, "", true);
         post("b", longName, "Đi nhé", 1, null, thread, lan, "", true);
-        assertEquals(longName, title());
+        assertEquals("Nguyễn Hoàng… · " + app, title());
         assertEquals(1, messages().stream().map(m -> m.getSenderPerson()).distinct().count());
-        assertEquals(app, messages().get(0).getSenderPerson().getName().toString());
+        assertEquals(longName, messages().get(0).getSenderPerson().getName().toString());
+    }
+
+    @Test public void titleKeepsTheAppVisibleAndShortensOnlyLongNames() {
+        assertEquals("Minh Anh · Messenger", MessageCard.title("Minh Anh", "Messenger"));
+        assertEquals("Nguyễn Minh Anh · WhatsApp", MessageCard.title("Nguyễn Minh Anh", "WhatsApp"));
+        assertEquals("Nguyễn Hoàng… · WhatsApp", MessageCard.title("Nguyễn Hoàng Phương Uyên Trần Thị Thanh", "WhatsApp"));
+        assertEquals("Lan · WhatsApp Business", MessageCard.title("Lan", "WhatsApp Business"));
+        assertEquals("🌸".repeat(7) + "… · Zalo", MessageCard.title("🌸".repeat(20), "Zalo"));
     }
 
     @Test public void samePhotoSentTwiceIsShownTwiceWithItsCaption() throws Exception {

@@ -149,6 +149,10 @@ Danh sách trên Watch8 chỉ giữ tối đa 40 tin gần đây, trong bộ nh�
 
 Sau khi trả lời, câu trả lời hiện trong thẻ và ô trả lời ẩn đi. Tin tiếp theo của cuộc trò chuyện mang ô trả lời trở lại. Mỗi tin chỉ trả lời được một lần. Nếu gửi lỗi hoặc chưa có xác nhận, ô trả lời vẫn còn để thử lại. Nếu điện thoại báo tin đã hết hiệu lực, ô trả lời ẩn đến tin sau.
 
+Trả lời WhatsApp từ đồng hồ rồi chờ vài giây. Kiểm không có thêm tin nào quay lại và đồng hồ không rung. Trả lời một tin khác ngay trên điện thoại, kiểm câu đó cũng không hiện thành tin đến. Khi bạn bè nhắn tiếp, tin mới vào đúng thẻ và có ô trả lời.
+
+WhatsApp đăng lại câu trả lời trong thông báo dưới tên của chủ máy, không kèm mã hay liên kết. Wear Bridge nhận ra câu của chủ máy bằng tên đó khi người kia có tên khác. Nếu người kia trùng tên chủ máy, chỉ câu vừa gửi từ đồng hồ được coi là của chủ máy. Nếu một thành viên nhóm trùng tên chủ máy và ứng dụng không gửi mã, tin của người đó có thể bị bỏ qua.
+
 Điện thoại nhận ra cuộc trò chuyện bằng mã lối tắt của ứng dụng gốc, hoặc bằng người gửi trong cùng một thông báo. Đồng hồ chỉ nhận mã ngẫu nhiên. Mã này nằm trong bộ nhớ, nên sau khi Wear Bridge trên điện thoại khởi động lại, tin mới sẽ vào một thẻ mới.
 
 Khi một thông báo gốc mang nhiều tin mới, điện thoại chuyển từng tin. Ảnh trong thẻ được đọc từ bộ nhớ của app và hết hạn cùng tin. Mẫu thẻ và ảnh so sánh nằm trong [docs/watch-notification-cards](docs/watch-notification-cards/README.md).

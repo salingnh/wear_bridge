@@ -47,6 +47,8 @@ public final class CardFixture extends BroadcastReceiver {
                             CHAT.replaceFirst("01", "02") + i));
                 }
             }
+            case "long" -> show(context, message("l" + now, "WhatsApp", "Nguyễn Hoàng Phương Uyên Trần Thị Thanh",
+                    "Chiều nay họp lúc 3 giờ nhé", now, null, 7, 7, "", true, reply));
             // Stands in for the phone's receipt, which needs a paired phone.
             case "accepted" -> MessageInbox.settle(context, NODE, latest, "Mình xuống ngay", Packet.ACCEPTED);
             case "photo" -> show(context, message("p1", "Viber", "Quỳnh", "", now, DemoImage.jpeg(), 5, 4, "", true, reply));

@@ -6,7 +6,7 @@ Mọi tên và nội dung trong ảnh là dữ liệu giả. Tạo lại bằng 
 adb -s <serial-đồng-hồ> shell am broadcast -n vn.nam.wearbridge/.CardFixture --es scene direct
 ```
 
-Các mẫu: `direct`, `again`, `accepted`, `group`, `multi`, `two`, `chats`, `photo`, `photos`, `call`, `clear`. `again` là tin mới sau khi thông báo gốc bị gỡ rồi đăng lại. `accepted` giả lập xác nhận của điện thoại cho câu trả lời mới nhất. Trên đồng hồ thật, chỉ chụp sau khi chạm vào bong bóng của Wear Bridge. Không lướt ngăn thông báo để chụp vì có thể dính tin riêng.
+Các mẫu: `direct`, `long`, `again`, `accepted`, `group`, `multi`, `two`, `chats`, `photo`, `photos`, `call`, `clear`. `again` là tin mới sau khi thông báo gốc bị gỡ rồi đăng lại. `accepted` giả lập xác nhận của điện thoại cho câu trả lời mới nhất. Trên đồng hồ thật, chỉ chụp sau khi chạm vào bong bóng của Wear Bridge. Không lướt ngăn thông báo để chụp vì có thể dính tin riêng.
 
 | Ảnh | Nguồn |
 | --- | --- |
@@ -19,6 +19,7 @@ Các mẫu: `direct`, `again`, `accepted`, `group`, `multi`, `two`, `chats`, `ph
 [Ảnh thẻ từ bản rc.25](cuoc-tro-chuyen-emulator.png), máy ảo Wear OS 6.
 
 - Mỗi cuộc trò chuyện có thẻ và ô trả lời riêng. Trước đây mỗi ứng dụng một thẻ, nên có cuộc trò chuyện thứ hai là mất ô trả lời.
+- Tiêu đề là **Tên · Ứng dụng**, tin nhắn ghi tên người gửi. Tên dài được rút bớt chữ cuối trong tiêu đề để còn chỗ cho ứng dụng, tên đủ nằm ngay trên tin nhắn. [Ảnh thẻ một người từ bản rc.26](the-mot-nguoi-emulator.png), cỡ chữ 1,0 và 1,3.
 - Thẻ không có content intent. Wear OS thêm nút mở ứng dụng khi có nó. Chạm vào thẻ thì thẻ mở rộng tại chỗ.
 - Wear OS 6 tự nhóm từ hai thẻ, nhưng ngăn thông báo vẫn hiện từng thẻ. Đo với hai và năm thẻ: chạm một lần để mở thẻ, lần thứ hai để chọn biểu tượng cảm xúc, giọng nói hoặc bàn phím. Chưa đo trên Watch8.
 

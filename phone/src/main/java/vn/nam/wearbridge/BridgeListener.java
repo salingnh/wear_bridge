@@ -227,12 +227,46 @@ public final class BridgeListener extends NotificationListenerService {
         }
     }
 
+    private static final class SentReply {
+        final String text;
+        final long time = System.currentTimeMillis();
+        long sourceTime;
+
+        SentReply(String text) { this.text = text; }
+    }
+
     private static final class Conversation {
         final String scope = UUID.randomUUID().toString();
         long lastTime;
         volatile MessageSlot latest;
         final Map<SenderId, String> displayIdentities = new LinkedHashMap<>();
         final List<SenderId> previousSenders = new ArrayList<>();
+        /** Name on the last incoming message. */
+        String peer;
+        private final List<SentReply> sentReplies = new ArrayList<>();
+
+        void sent(String text) {
+            sentReplies.add(new SentReply(signature(text)));
+            if (sentReplies.size() > 8) sentReplies.remove(0);
+        }
+
+        /** Each reply from the watch accounts for one message, however often the source repeats it. */
+        boolean isSentReply(Notification.MessagingStyle.Message message) {
+            String text = signature(Packet.crop(message.getText(), 500));
+            long time = message.getTimestamp();
+            for (SentReply reply : sentReplies) {
+                if (reply.text.equals(text) && reply.sourceTime == time) return true;
+            }
+            for (SentReply reply : sentReplies) {
+                // Sources may round the time down to a second.
+                if (reply.sourceTime == 0 && reply.text.equals(text) && time >= reply.time - 1_000
+                        && time <= reply.time + 60_000) {
+                    reply.sourceTime = time;
+                    return true;
+                }
+            }
+            return false;
+        }
 
         long now() { return lastTime = Math.max(System.currentTimeMillis(), lastTime + 1); }
 
@@ -466,9 +500,12 @@ public final class BridgeListener extends NotificationListenerService {
             invalidateMessages(state);
             return;
         }
-        if (message != null && isOwn(message, extras)) {
-            invalidateMessages(state);
-            return;
+        if (message != null) {
+            Conversation known = conversations.get(conversationKey(sbn, message));
+            if (isOwn(message, extras, known == null ? state.conversation : known)) {
+                afterOwnMessage(state, sbn, action);
+                return;
+            }
         }
         joinConversation(state, sbn, message, title);
         for (Unseen earlier : unseenMessages(state, extras, message)) {
@@ -480,12 +517,63 @@ public final class BridgeListener extends NotificationListenerService {
                 Preview.source(extras, message, parts.preceding()), Preview.missing(message, parts.hasOtherImage()));
     }
 
-    /** MessagingStyle marks the local user with no sender, or with the Person that the style names as the user. */
-    private static boolean isOwn(Notification.MessagingStyle.Message message, Bundle extras) {
+    /**
+     * MessagingStyle marks the local user with no sender, but sources also repeat a sent reply under the user's own
+     * Person. WhatsApp gives neither side a key or URI, so then only names are left. A name counts only if the chat
+     * partner has another one, because a contact can share the user's name.
+     */
+    private static boolean isOwn(Notification.MessagingStyle.Message message, Bundle extras, Conversation known) {
         Person sender = message.getSenderPerson();
         if (sender == null) return true;
-        return extras.get(Notification.EXTRA_MESSAGING_PERSON) instanceof Person self && self.getKey() != null
-                && !self.getKey().isBlank() && self.getKey().equals(sender.getKey());
+        Person self = extras.get(Notification.EXTRA_MESSAGING_PERSON) instanceof Person user ? user : null;
+        SenderId id = SenderId.from(sender), own = SenderId.from(self);
+        if (id.key() != null && own.key() != null || id.uri() != null && own.uri() != null) return !id.distinctFrom(own);
+        String name = Packet.crop(sender.getName(), 120);
+        String ownName = Packet.crop(self != null && self.getName() != null ? self.getName()
+                : extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME), 120);
+        if (name.isEmpty()) return false;
+        boolean named = name.equals(ownName);
+        boolean otherName = known.peer != null ? !name.equals(known.peer) : hasOtherName(extras, name);
+        if (named && otherName) return true;
+        boolean direct = extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION)
+                && !extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION);
+        return (named || direct && otherName && !id.hasIdentity()) && known.isSentReply(message);
+    }
+
+    private static boolean hasOtherName(Bundle extras, String name) {
+        Parcelable[] history = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (history == null) return false;
+        for (var message : Notification.MessagingStyle.Message.getMessagesFromBundleArray(history)) {
+            Person sender = message.getSenderPerson();
+            if (sender != null && !name.equals(Packet.crop(sender.getName(), 120))) return true;
+        }
+        return false;
+    }
+
+    private static Notification.MessagingStyle.Message latestIncoming(Bundle extras, Conversation known) {
+        Parcelable[] history = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        Notification.MessagingStyle.Message latest = null;
+        if (history == null) return null;
+        for (var message : Notification.MessagingStyle.Message.getMessagesFromBundleArray(history)) {
+            if ((latest == null || message.getTimestamp() >= latest.getTimestamp()) && !isOwn(message, extras, known)) {
+                latest = message;
+            }
+        }
+        return latest;
+    }
+
+    /** An own message does not answer for the watch: the last incoming one stays open while its action is the same. */
+    private void afterOwnMessage(State state, StatusBarNotification sbn, Notification.Action action) {
+        MessageSlot slot = state.conversation.latest;
+        ReplyTarget reply = ReplyTarget.from(action);
+        var incoming = latestIncoming(sbn.getNotification().extras, state.conversation);
+        if (slot != null && slot.owner == state && !slot.replyToken.isEmpty() && slot.replySourceTime > 0
+                && incoming != null && incoming.getTimestamp() == slot.replySourceTime
+                && senderId(incoming).equals(slot.replySender) && reply != null && reply.matches(slot.reply)) {
+            slot.postTime = sbn.getPostTime();
+        } else {
+            invalidateMessages(state);
+        }
     }
 
     /** Finds the conversation of this post. Without proof that it is a known one, the post gets its own. */
@@ -548,8 +636,9 @@ public final class BridgeListener extends NotificationListenerService {
         Notification.MessagingStyle.Message previous = null;
         for (var message : Notification.MessagingStyle.Message.getMessagesFromBundleArray(history)) {
             // An equal timestamp can be the photo half of the newest message, which is handled with its caption.
-            if (!isOwn(message, extras) && message.getTimestamp() > after
-                    && message.getTimestamp() < newest.getTimestamp()) unseen.add(new Unseen(message, previous));
+            if (message.getTimestamp() > after
+                    && message.getTimestamp() < newest.getTimestamp()
+                    && !isOwn(message, extras, state.conversation)) unseen.add(new Unseen(message, previous));
             previous = message;
         }
         unseen.sort(Comparator.comparingLong(entry -> entry.message().getTimestamp()));
@@ -571,6 +660,7 @@ public final class BridgeListener extends NotificationListenerService {
         String name = sender == null ? title : Packet.crop(sender.getName(), 120);
         if (name.isEmpty()) name = title;
         if (name.equalsIgnoreCase(source.label)) name = "";
+        if (sender != null && !Packet.crop(sender.getName(), 120).isEmpty()) state.conversation.peer = Packet.crop(sender.getName(), 120);
         boolean group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION);
         String conversation = group ? Packet.crop(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE), 120) : "";
         boolean direct = message != null && extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION) && !group;
@@ -893,9 +983,9 @@ public final class BridgeListener extends NotificationListenerService {
                         || slot.replyUntil <= now || !forwarding(sbn)) continue;
                 Notification active = sbn.getNotification();
                 if (active == null || active.extras == null) continue;
-                Notification.MessagingStyle.Message latest = latestMessageParts(active.extras).latest();
-                if (slot.replySourceTime != sourceTime(latest) || !slot.replySender.equals(senderId(latest))
-                        || (latest != null && isOwn(latest, active.extras))) continue;
+                // The owner may have written since; the reply still belongs to the last incoming message.
+                Notification.MessagingStyle.Message latest = latestIncoming(active.extras, state.conversation);
+                if (slot.replySourceTime != sourceTime(latest) || !slot.replySender.equals(senderId(latest))) continue;
                 ReplyTarget reply = ReplyTarget.from(replyAction(active));
                 if (reply == null || !reply.matches(slot.reply)) return Packet.UNAVAILABLE;
                 RemoteInput input = reply.input();
@@ -907,6 +997,7 @@ public final class BridgeListener extends NotificationListenerService {
                 if (connected != this || !forwarding(sbn)) return Packet.UNAVAILABLE;
                 reply.intent().send(this, 0, fillIn);
                 acceptedReplies.put(request.id, new AcceptedReply(signature(request.text), slot.replyUntil));
+                state.conversation.sent(request.text);
                 return Packet.ACCEPTED;
             }
             return Packet.UNAVAILABLE;

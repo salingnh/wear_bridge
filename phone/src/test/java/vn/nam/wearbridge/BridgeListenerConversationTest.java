@@ -43,6 +43,8 @@ public final class BridgeListenerConversationTest {
     private final Map<String, StatusBarNotification> posted = new LinkedHashMap<>();
     private final long time = System.currentTimeMillis() - 10_000;
     private long postTime = time;
+    private Person self = SELF;
+    private boolean group;
     private Context context;
     private BridgeListener listener;
     private ServiceController<BridgeListener> controller;
@@ -189,6 +191,97 @@ public final class BridgeListenerConversationTest {
         assertTrue(PhoneState.config(context).getAll().keySet().stream().noneMatch(key -> key.contains("shortcut")));
     }
 
+    // Measured on WhatsApp: neither the user nor any sender has a key or a URI, only a name.
+    @Test public void whatsAppEchoOfAWatchReplyIsNotForwardedAndTheNextMessageCanBeAnswered() throws Exception {
+        self = person("Nam", null);
+        Packet first = next(post(1, chat("lan", from("Lan", "Một", 1))));
+        assertEquals(Packet.ACCEPTED, reply(first.replyToken, "đi nhé"));
+        post(1, chat("lan", from("Lan", "Một", 1), from("Nam", "đi nhé", 2)));
+        assertNothingSent();
+        Packet second = next(post(1, chat("lan", from("Lan", "Một", 1), from("Nam", "đi nhé", 2), from("Lan", "Ừ", 3))));
+        assertEquals("Ừ", second.text);
+        assertEquals("Lan", second.sender);
+        assertEquals(first.scope, second.scope);
+        assertNothingSent();
+        assertDelivered("lan:đi nhé");
+        assertEquals(Packet.ACCEPTED, reply(second.replyToken, "ok"));
+        assertDelivered("lan:ok");
+    }
+
+    @Test public void replyTypedOnThePhoneIsNotForwardedAndLeavesTheWatchReplyWorking() throws Exception {
+        self = person("Nam", null);
+        Packet first = next(post(1, chat("lan", from("Lan", "Một", 1))));
+        post(1, chat("lan", from("Lan", "Một", 1), from("Nam", "gõ trên máy", 2)));
+        assertNothingSent();
+        assertEquals(Packet.ACCEPTED, reply(first.replyToken, "từ đồng hồ"));
+        assertDelivered("lan:từ đồng hồ");
+    }
+
+    @Test public void ownNewestMessageOfAnotherChatNeverKeepsTheOldReply() throws Exception {
+        self = person("Nam", null);
+        Packet first = next(post(1, chat("same", from("Lan", "Một", 1))));
+        // One notification and one PendingIntent reused for a different chat.
+        post(1, chat("same", from("Quỳnh", "Khác", 0), from("Nam", "của tôi", 2)).setShortcutId("other"));
+        assertNothingSent();
+        assertEquals(Packet.UNAVAILABLE, reply(first.replyToken, "sai"));
+    }
+
+    @Test public void echoWithoutAKeyIsOwnWhenTheUserHasOne() throws Exception {
+        self = person("Nam", "me");
+        next(post(1, chat("lan", said("Một", 1, "lan"))));
+        post(1, chat("lan", said("Một", 1, "lan"), from("Nam", "của tôi", 2)));
+        assertNothingSent();
+        assertEquals("Hai", next(post(1, chat("lan", said("Một", 1, "lan"), from("Nam", "của tôi", 2),
+                said("Hai", 3, "lan")))).text);
+        assertNothingSent();
+    }
+
+    @Test public void contactWithTheOwnersNameLosesNoMessages() throws Exception {
+        self = person("Nam", null);
+        Packet first = next(post(1, chat("nam", from("Nam", "Một", 1))));
+        assertEquals("Một", first.text);
+        assertEquals("Hai", next(post(1, chat("nam", from("Nam", "Một", 1), from("Nam", "Hai", 2)))).text);
+        Packet third = next(post(1, chat("nam", from("Nam", "Hai", 2), from("Nam", "Ba", 3))));
+        // Only the text that was just sent tells the echo apart here, and it is used up by one message.
+        assertEquals(Packet.ACCEPTED, reply(third.replyToken, "ok"));
+        assertDelivered("nam:ok");
+        long echo = System.currentTimeMillis() - time + 10;
+        post(1, chat("nam", from("Nam", "Ba", 3), from("Nam", "ok", echo)));
+        assertNothingSent();
+        Packet same = next(post(1, chat("nam", from("Nam", "Ba", 3), from("Nam", "ok", echo), from("Nam", "ok", echo + 5))));
+        assertEquals("ok", same.text);
+        assertEquals(first.scope, same.scope);
+        assertNothingSent();
+    }
+
+    @Test public void differentKeysOutweighTheSameName() throws Exception {
+        self = person("Lan", "me");
+        group = true;
+        next(post(1, chat("g", from("Quỳnh", "Một", 1))));
+        assertEquals("Hai", next(post(1, chat("g", from("Quỳnh", "Một", 1), said("Hai", 2, "lan")))).text);
+    }
+
+    @Test public void contactRepeatingOurTextIsStillIncoming() throws Exception {
+        self = person("Nam", null);
+        Packet first = next(post(1, chat("lan", from("Lan", "Một", 1))));
+        assertEquals(Packet.ACCEPTED, reply(first.replyToken, "ok"));
+        assertDelivered("lan:ok");
+        assertEquals("ok", next(post(1, chat("lan", from("Lan", "Một", 1),
+                from("Lan", "ok", System.currentTimeMillis() - time + 10)))).text);
+    }
+
+    private static Person person(String name, String key) {
+        return new Person.Builder().setName(name).setKey(key).build();
+    }
+
+    private Notification.MessagingStyle.Message from(String name, String text, long offset) {
+        return new Notification.MessagingStyle.Message(text, time + offset, person(name, null));
+    }
+
+    private void assertNothingSent() throws InterruptedException {
+        assertNull(sent.poll(200, TimeUnit.MILLISECONDS));
+    }
+
     private Notification.Builder plain(String title, String text) {
         return new Notification.Builder(context, "fixture").setCategory(Notification.CATEGORY_MESSAGE)
                 .setContentTitle(title).setContentText(text);
@@ -200,7 +293,7 @@ public final class BridgeListenerConversationTest {
     }
 
     private Notification.Builder chat(String target, Notification.MessagingStyle.Message... messages) {
-        var style = new Notification.MessagingStyle(SELF);
+        var style = new Notification.MessagingStyle(self).setGroupConversation(group);
         for (var message : messages) style.addMessage(message);
         PendingIntent callback = PendingIntent.getBroadcast(context, 0, new Intent(ACTION)
                 .setData(android.net.Uri.fromParts("chat", target, null)).setPackage(context.getPackageName()),
