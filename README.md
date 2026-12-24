@@ -102,8 +102,6 @@ Dữ liệu đi qua Wear OS Data Layer giữa điện thoại và đúng một �
 
 ## Tài liệu
 
-- [Hướng dẫn kiểm thử (`KIEM-THU.md`)](KIEM-THU.md) — các bước ghép thiết bị, ca kiểm thử dữ liệu giả (`T00`–`T08`), ca nguồn thật (`R01`–`R08`, `O01`–`O11`) và bảng đọc log chẩn đoán.
-- [Thẻ thông báo & băng tên người gọi (`docs/watch-notification-cards/README.md`)](docs/watch-notification-cards/README.md) — chi tiết `CardFixture`, luồng nhận diện cuộc gọi và thiết kế băng tên trên Watch8.
 - [Chính sách quyền riêng tư (`docs/privacy/index.html`)](docs/privacy/index.html) — bản song ngữ Việt / Anh phục vụ phát hành trên Google Play.
 - [Banner tiếng Anh (`docs/images/feature-1024x500-en.png`)](docs/images/feature-1024x500-en.png) — bản banner thay thế cho danh sách tiếng Anh.
 
