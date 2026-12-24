@@ -14,6 +14,7 @@ import android.os.Looper;
 import android.service.notification.StatusBarNotification;
 import android.text.format.DateFormat;
 import android.widget.LinearLayout;
+import androidx.core.splashscreen.SplashScreen;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -28,9 +29,16 @@ public final class WatchActivity extends Activity {
     private boolean refused;
 
     @Override protected void onCreate(Bundle state) {
+        SplashScreen.installSplashScreen(this);
         super.onCreate(state);
         WatchReceiver.channels(this);
         settings = state != null && state.getBoolean("settings");
+        if (state == null && !WatchReceiver.callerDisclosureShown(this)) {
+            WatchReceiver.setCallerDisclosureShown(this);
+            if (CallerWay.granted(this).isEmpty()) {
+                startActivity(new Intent(this, CallerConsentActivity.class));
+            }
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {

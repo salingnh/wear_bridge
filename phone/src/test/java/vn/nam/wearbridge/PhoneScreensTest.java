@@ -207,6 +207,25 @@ public final class PhoneScreensTest {
         assertNotNull(shown(policy, PrivacyActivity.policy().get(0)[1]));
     }
 
+    @Test public void previewShowsPhoneSampleLabelInsteadOfMessenger() {
+        assertEquals("Điện thoại", CapDemo.APP);
+        List<TextView> faceTexts = new ArrayList<>();
+        collect(findWatchFace(main().findViewById(android.R.id.content)), faceTexts);
+        assertTrue(faceTexts.stream().anyMatch(view -> "Điện thoại".equals(view.getText().toString())));
+        assertFalse(faceTexts.stream().anyMatch(view -> "Messenger".equals(view.getText().toString())));
+    }
+
+    private static View findWatchFace(View view) {
+        if (view instanceof WatchFace) return view;
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findWatchFace(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     private static Activity consent() {
         return Robolectric.buildActivity(ConsentActivity.class).setup().get();
     }

@@ -159,6 +159,14 @@ public final class WatchReceiver extends WearableListenerService {
         settings(context).edit().putBoolean("priority_messages", enabled).apply();
     }
 
+    static boolean callerDisclosureShown(Context context) {
+        return settings(context).getBoolean("caller_disclosure_shown", false);
+    }
+
+    static void setCallerDisclosureShown(Context context) {
+        settings(context).edit().putBoolean("caller_disclosure_shown", true).apply();
+    }
+
     static SharedPreferences settings(Context context) {
         return context.getSharedPreferences("watch_notifications", Context.MODE_PRIVATE);
     }

@@ -6,7 +6,7 @@ import android.graphics.Paint;
 
 /** An invented caller for the preview on both devices. */
 final class CapDemo {
-    static final String NAME = "Nguyễn Thị Minh Anh", APP = "Messenger";
+    static final String NAME = "Nguyễn Thị Minh Anh", APP = "Điện thoại";
 
     /** Stands in for a caller's picture: a person in front of an evening sky. */
     static Bitmap picture() {

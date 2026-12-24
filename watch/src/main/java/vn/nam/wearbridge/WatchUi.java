@@ -25,7 +25,7 @@ final class WatchUi {
     static final int CORAL = 0xffffa494;
     /** Accent of the cards that Wear OS draws. */
     static final int CARD = 0xff92e8cb;
-    private static final int BACKGROUND = 0xff0a1d19;
+    private static final int BACKGROUND = 0xff000000;
     private static final int OUTLINE = 0xff7d938b;
     static final int SURFACE = 0xff173831;
     static final int TEXT = 0xfffff4e3;

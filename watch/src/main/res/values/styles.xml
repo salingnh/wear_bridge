@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <style name="SplashTheme" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/watch_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_wear_launcher</item>
+        <item name="postSplashScreenTheme">@style/AppTheme</item>
+    </style>
     <!-- The colours are the ones in WatchUi. -->
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/watch_background</item>
@@ -20,7 +25,7 @@
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">16sp</item>
     </style>
-    <color name="watch_background">#0A1D19</color>
+    <color name="watch_background">#000000</color>
     <color name="watch_mint">#8AF3CF</color>
     <color name="watch_text">#FFF4E3</color>
 </resources>

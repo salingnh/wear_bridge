@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
@@ -98,6 +99,32 @@ public final class WatchScreensTest {
         WatchReceiver.show(context, "node", new Packet("clear", "c", "", "", "", time + 1, null).encode());
         ShadowLooper.idleMainLooper();
         assertNull(containing(list(), "Messenger · Đang gọi"));
+    }
+
+    @Test public void firstStartShowsAccessibilityDisclosureOnceWhenNotGranted() {
+        Context context = RuntimeEnvironment.getApplication();
+        ShadowSettings.setCanDrawOverlays(false);
+        assertFalse(WatchReceiver.callerDisclosureShown(context));
+
+        Activity first = list();
+        Intent next = shadowOf(first).getNextStartedActivity();
+        assertNotNull(next);
+        assertEquals(CallerConsentActivity.class.getName(), next.getComponent().getClassName());
+        assertTrue(WatchReceiver.callerDisclosureShown(context));
+
+        Activity second = list();
+        assertNull(shadowOf(second).getNextStartedActivity());
+    }
+
+    @Test public void firstStartSkipsAccessibilityDisclosureWhenAlreadyGranted() {
+        ShadowSettings.setCanDrawOverlays(true);
+        Activity first = list();
+        assertNull(shadowOf(first).getNextStartedActivity());
+    }
+
+    @Test public void watchScreensUsePureBlackBackground() {
+        Activity home = list();
+        assertEquals(0xff000000, ((ColorDrawable) home.getWindow().getDecorView().getBackground()).getColor());
     }
 
     private static Activity list() {

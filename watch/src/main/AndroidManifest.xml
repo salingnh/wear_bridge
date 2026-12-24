@@ -9,7 +9,7 @@
     </queries>
     <application android:allowBackup="false" android:icon="@mipmap/ic_wear_launcher" android:roundIcon="@mipmap/ic_wear_launcher" android:label="Wear Bridge" android:theme="@style/AppTheme">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="false"/>
-        <activity android:name=".WatchActivity" android:exported="true">
+        <activity android:name=".WatchActivity" android:exported="true" android:theme="@style/SplashTheme">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <activity android:name=".CallActivity" android:exported="false"/>
