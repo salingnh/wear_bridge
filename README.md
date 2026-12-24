@@ -106,3 +106,7 @@ Dữ liệu đi qua Wear OS Data Layer giữa điện thoại và đúng một �
 - [Banner tiếng Anh (`docs/images/feature-1024x500-en.png`)](docs/images/feature-1024x500-en.png) — bản banner thay thế cho danh sách tiếng Anh.
 
 Nền tảng ban đầu dựa trên ZIP Wear Bridge 0.1 do người dùng cung cấp; listener và capability discovery tham khảo [mẫu DataLayer chính thức trên GitHub](https://github.com/android/wear-os-samples/tree/main/DataLayer).
+
+## Giấy phép
+
+Mã nguồn do Wear Bridge phát triển được phát hành theo [MIT License](LICENSE). Các thư viện bên thứ ba (bao gồm `spake2-java` theo LGPL-3.0 được sử dụng nguyên trạng khi bật `overlayFromPhone=true`) tiếp tục tuân theo giấy phép riêng tương ứng được ghi nhận trong [phone/src/grant/assets/licences/](phone/src/grant/assets/licences/).
