@@ -1,6 +1,51 @@
-# Wear Bridge cho Galaxy S24 Ultra và Galaxy Watch8
+<p align="center">
+  <img src="docs/images/icon-512.png" width="88" alt="Biểu tượng Wear Bridge" />
+</p>
 
-Wear Bridge có hai APK Java Android. Bản điện thoại đọc thông báo Android từ các nguồn bạn bật. Bản Wear OS hiển thị người gọi, người gửi, chữ, ảnh xem trước và nút **Trả lời nhanh** khi thông báo gốc hỗ trợ. Cặp APK dùng cùng application ID `vn.nam.wearbridge` và cùng chứng thư ký để kết nối qua Wear OS Data Layer. [Tài liệu Data Layer](https://developer.android.com/training/wearables/data/overview)
+<h1 align="center">Wear Bridge</h1>
+
+<p align="center">
+  Chuyển thông báo, ảnh xem trước, trả lời nhanh và tên người gọi từ điện thoại Android sang đồng hồ Wear OS (thử nghiệm trên Galaxy S24 Ultra và Galaxy Watch8).
+</p>
+
+<p align="center">
+  <img src="docs/images/feature-1024x500-vi.png" width="760" alt="Wear Bridge — Tên người gọi và tin nhắn trên đồng hồ" />
+</p>
+
+Wear Bridge gồm hai ứng dụng Java Android (điện thoại và đồng hồ) dùng chung application ID `vn.nam.wearbridge` và cùng chứng thư ký để trao đổi trực tiếp qua [Wear OS Data Layer](https://developer.android.com/training/wearables/data/overview). Bản điện thoại đọc thông báo từ các nguồn bạn bật; bản đồng hồ hiển thị tên người gọi, người gửi, nội dung tin, ảnh xem trước và nút **Trả lời nhanh** khi ứng dụng gốc hỗ trợ.
+
+## Giao diện (`0.2.0-rc.33`)
+
+> Mọi tên, nội dung tin nhắn và màn hình cuộc gọi trong ảnh đều là dữ liệu minh họa.
+
+### Trên đồng hồ (Wear OS)
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/wear/1-tin-gan-day.png" width="150" alt="Danh sách tin gần đây trên đồng hồ" /><br /><sub>Tin gần đây</sub></td>
+    <td align="center"><img src="docs/images/wear/2-doc-tin.png" width="150" alt="Đọc hội thoại trên đồng hồ" /><br /><sub>Đọc tin nhắn</sub></td>
+    <td align="center"><img src="docs/images/wear/3-tra-loi.png" width="150" alt="Nút trả lời nhanh trên đồng hồ" /><br /><sub>Trả lời nhanh</sub></td>
+    <td align="center"><img src="docs/images/wear/4-cuoc-goi.png" width="150" alt="Thẻ cuộc gọi đến trên đồng hồ" /><br /><sub>Cuộc gọi đến</sub></td>
+    <td align="center"><img src="docs/images/wear/5-bang-ten.png" width="150" alt="Băng tên người gọi trên màn gọi đồng hồ" /><br /><sub>Băng tên người gọi</sub></td>
+  </tr>
+</table>
+
+### Trên điện thoại (Android)
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/phone/1-giao-dien.png" width="220" alt="Tuỳ chỉnh băng tên người gọi" /><br /><sub>Băng tên &amp; xem thử</sub></td>
+    <td align="center"><img src="docs/images/phone/2-kieu-chu.png" width="220" alt="Tuỳ chỉnh phông chữ, độ đậm và màu chữ" /><br /><sub>Kiểu chữ &amp; màu chữ</sub></td>
+    <td align="center"><img src="docs/images/phone/3-mau-tu-chon.png" width="220" alt="Bảng màu tự chọn cho băng tên" /><br /><sub>Màu nền tự chọn</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/phone/5-do-mo.png" width="220" alt="Tuỳ chỉnh độ mờ nền băng tên" /><br /><sub>Độ mờ nền</sub></td>
+    <td align="center"><img src="docs/images/phone/6-danh-sach-ung-dung.png" width="220" alt="Bật tắt từng ứng dụng chuyển sang đồng hồ" /><br /><sub>Chọn nguồn ứng dụng</sub></td>
+    <td align="center"><img src="docs/images/phone/4-quyen-doc-thong-bao.png" width="220" alt="Màn giải thích quyền đọc thông báo" /><br /><sub>Giải thích quyền đọc</sub></td>
+  </tr>
+</table>
+
+## Nguồn thông báo hỗ trợ
 
 | Nguồn ưu tiên | Dữ liệu cần kiểm trên thiết bị thật |
 | --- | --- |
@@ -11,13 +56,21 @@ Wear Bridge có hai APK Java Android. Bản điện thoại đọc thông báo A
 | Viber / KakaoTalk | Nguồn thử nghiệm, bật riêng từng app. Kiểm chữ (gồm tiếng Hàn), ảnh, trả lời và cảnh báo cuộc gọi trên cặp thiết bị thật |
 | WhatsApp / WhatsApp Business / Telegram | Nguồn thử nghiệm, mỗi app có công tắc riêng. Kiểm chữ, ảnh, trả lời, cuộc gọi và thông báo trùng khi có app tương ứng trên đồng hồ |
 
-Tên, ảnh và nút trả lời phụ thuộc dữ liệu từng nguồn công bố qua Android. Ảnh đến từ `MessagingStyle`, `BigPictureStyle` hoặc URI ảnh có quyền đọc và hiển thị dưới dạng ảnh xem trước tối đa 320 px. Khi Android công bố ảnh nhưng app không đọc được, đồng hồ hiển thị hướng dẫn mở trên điện thoại. Bạn cũng có thể dùng **Chia sẻ → Wear Bridge** trên điện thoại nếu app nguồn có hỗ trợ chia sẻ ảnh.
+Tên, ảnh và nút trả lời phụ thuộc dữ liệu từng nguồn công bố qua Android:
 
-**Trả lời nhanh** cung cấp câu soạn sẵn và nhập tay qua Android `RemoteInput`. Cần giữ thông báo nguồn còn hiệu lực. Xác nhận trên đồng hồ cho biết điện thoại đã gọi thao tác trả lời của app nguồn. Để xác nhận tin thực sự đến, đối chiếu cuộc hội thoại hoặc thiết bị nhận. [Android RemoteInput](https://developer.android.com/reference/android/app/RemoteInput)
+- **Ảnh xem trước:** đọc từ `MessagingStyle`, `BigPictureStyle` hoặc URI ảnh có quyền đọc (hiển thị tối đa 320 px). Khi không đọc được URI, đồng hồ hiển thị hướng dẫn mở trên điện thoại; bạn cũng có thể dùng **Chia sẻ → Wear Bridge** trên điện thoại nếu app nguồn hỗ trợ.
+- **Trả lời nhanh:** dùng câu soạn sẵn hoặc nhập tay qua Android [`RemoteInput`](https://developer.android.com/reference/android/app/RemoteInput) khi thông báo nguồn còn hiệu lực. Xác nhận trên đồng hồ cho biết điện thoại đã gọi thao tác trả lời của app nguồn; đối chiếu trên thiết bị nhận để xác nhận tin đã đến.
+- **Nguồn OTT mặc định tắt:** Viber (`com.viber.voip`), KakaoTalk (`com.kakao.talk`), WhatsApp (`com.whatsapp`), WhatsApp Business (`com.whatsapp.w4b`) và Telegram (`org.telegram.messenger`, `org.telegram.messenger.web` dùng chung một công tắc) đều mặc định tắt. Cảnh báo cuộc gọi đến của các nguồn này yêu cầu Android 14+ và thông báo khai báo kiểu `CallStyle` cuộc gọi đến. Dùng **Chỉ chẩn đoán** trong **Kiểm tra và chẩn đoán** để xem cờ nhận diện trên điện thoại.
 
-## Build và cài
+## Nhận và từ chối cuộc gọi trên đồng hồ
 
-Cần JDK 17 hoặc 21, Android SDK Platform 36, Build Tools 35.0.0 và Platform Tools. Nếu máy có nhiều JDK, đặt `JAVA_HOME` về JDK tương thích trước khi chạy. Nếu Android Studio chưa tạo `local.properties`, đặt `ANDROID_HOME` về đường dẫn Android SDK. [Android Gradle Plugin 8.13](https://developer.android.com/build/releases/agp-8-13-0-release-notes)
+Khi thông báo cuộc gọi đến có cả hai thao tác Android [`CallStyle`](https://developer.android.com/reference/android/app/Notification.CallStyle) hợp lệ, Wear Bridge hiện nút **Nhận** và **Từ chối** trên thẻ. Khi đồng hồ hiện được băng tên người gọi thì không đăng thẻ gọi riêng, và hai nút này nằm trong ứng dụng Wear Bridge trên đồng hồ. Khi thiếu thao tác hợp lệ, thẻ vẫn báo cuộc gọi đến.
+
+Thẻ Wear Bridge trên Watch8 dùng hai nút thông báo Android. Có thể thử cử chỉ **Chụm hai lần** và **Lắc để bỏ qua** tại **Galaxy Wearable → Cài đặt đồng hồ → Nút và cử chỉ** ([hướng dẫn của Samsung](https://www.samsung.com/us/support/answer/ANS10006886/)), cần đối chiếu chạm trực tiếp trên máy thật trước.
+
+## Build và cài đặt
+
+Yêu cầu JDK 17 hoặc 21, Android SDK Platform 36, Build Tools 35.0.0 và Platform Tools ([AGP 8.13](https://developer.android.com/build/releases/agp-8-13-0-release-notes)). Đặt `JAVA_HOME` và `ANDROID_HOME` nếu máy chưa cấu hình sẵn.
 
 ```bash
 ./gradlew :phone:assembleDebug :watch:assembleDebug testDebugUnitTest
@@ -25,38 +78,33 @@ adb devices -l
 ./scripts/install-test-pair.sh <serial-điện-thoại> <serial-đồng-hồ>
 ```
 
-APK điện thoại nằm tại `phone/build/outputs/apk/debug/phone-debug.apk`. APK đồng hồ nằm tại `watch/build/outputs/apk/debug/watch-debug.apk`. Cài một cặp APK từ cùng bản build để giữ khớp chữ ký và giao thức. Nếu thiết bị đã cài 0.1 với chứng thư khác, Android sẽ từ chối cập nhật tại chỗ. Gỡ 0.1 sẽ xóa cấu hình app cũ, rồi mới có thể cài 0.2 với chứng thư mới.
+APK tạo ra nằm tại `phone/build/outputs/apk/debug/phone-debug.apk` và `watch/build/outputs/apk/debug/watch-debug.apk`. Cài cùng một cặp từ cùng bản build để khớp chữ ký và giao thức (nếu máy đang cài bản 0.1 khác chứng thư, cần gỡ bản cũ trước khi cài 0.2).
 
-### Số phiên bản và gói cho Google Play
+### Số phiên bản và đóng gói Google Play
 
-`versionCode` được đặt một chỗ trong `build.gradle` theo dạng `<bản phát hành><lần build><thiết bị>`. Bản phát hành là số sau `rc`, lần build từ 0 đến 9, thiết bị là 1 cho điện thoại và 2 cho đồng hồ. Bản rc.32 lần build 0 có mã 3201 cho điện thoại và 3202 cho đồng hồ. Mỗi lần tải lên Google Play cần mã cao hơn lần trước, nên tăng lần build khi sửa cùng một bản. Android không cho cài đè bản có mã thấp hơn. Để quay về rc.31, cần gỡ app và cấp lại quyền.
+`versionCode` được cấu hình tập trung trong [build.gradle](build.gradle) theo dạng `<bản phát hành><lần build><thiết bị>` (bản `0.2.0-rc.33`, lần build `0` có mã `3301` cho điện thoại và `3302` cho đồng hồ). Mỗi lần tải lên Google Play cần mã cao hơn lần trước; để hạ xuống bản có mã thấp hơn, cần gỡ app và cấp lại quyền.
 
-`./gradlew bundleRelease` tạo hai gói AAB chưa ký. Lệnh báo lỗi khi `privacyPolicyUrl` trong `gradle.properties` để trống. Địa chỉ này là nơi đăng `docs/privacy/index.html`. Phần tiếng Việt của trang phải giống màn **Quyền riêng tư** trong app điện thoại, và có kiểm thử so hai nội dung. Trước khi đăng, thay `[DEVELOPER]` và `[EMAIL]`.
+`./gradlew bundleRelease` tạo hai gói AAB chưa ký và yêu cầu `privacyPolicyUrl` trong [gradle.properties](gradle.properties) trỏ tới địa chỉ công khai của [docs/privacy/index.html](docs/privacy/index.html). Phần tiếng Việt của trang phải khớp màn **Quyền riêng tư** trong app điện thoại (được kiểm tra tự động bởi `PhoneScreensTest`). Trước khi xuất bản riêng, thay `[DEVELOPER]` và `[EMAIL]` trong trang chính sách.
 
-### Bật quyền phủ từ điện thoại
+### Bật quyền phủ từ điện thoại (`overlayFromPhone`)
 
-Trong **Cách bật tên trên màn gọi → Quyền phủ**, điện thoại bật quyền hiển thị trên ứng dụng khác cho Wear Bridge trên đồng hồ qua Gỡ lỗi không dây. Mã nằm ở `phone/src/grant`. Trên đồng hồ, tính năng chỉ chạy bốn lệnh cố định trong `WatchGrant.Command`, và chỉ sau khi người dùng nhập mã rồi bấm nút.
+Trong **Cách bật tên trên màn gọi → Quyền phủ**, điện thoại có thể bật quyền hiển thị trên ứng dụng khác cho Wear Bridge trên đồng hồ qua Gỡ lỗi không dây (`phone/src/grant`). Trên đồng hồ, tính năng chỉ chạy bốn lệnh cố định trong `WatchGrant.Command` sau khi người dùng nhập mã ghép nối và bấm nút.
 
-Đặt `overlayFromPhone=false` trong `gradle.properties` để bỏ tính năng cùng thư viện, mã máy, hai quyền mạng, các màn và phần chính sách trong app. Khi phát hành bản như vậy, xóa thêm phần giữa hai ghi chú `overlayFromPhone` ở cả hai ngôn ngữ trong `docs/privacy/index.html`.
+Đặt `overlayFromPhone=false` trong [gradle.properties](gradle.properties) để loại bỏ hoàn toàn tính năng cùng thư viện, mã máy, hai quyền mạng, các màn và phần chính sách liên quan (đồng thời xóa đoạn giữa hai ghi chú `overlayFromPhone` ở cả hai ngôn ngữ trong [docs/privacy/index.html](docs/privacy/index.html)).
 
-Tính năng dùng libadb-android (Apache-2.0), spake2-java (LGPL-3.0), Conscrypt (Apache-2.0) và Bouncy Castle (MIT). Hai thư viện đầu lấy từ JitPack. `gradle/verification-metadata.xml` ghim cả bốn bằng SHA-256, nên khi đổi phiên bản phải cập nhật tệp này. Ghi chú bản quyền nằm ở `phone/src/grant/assets/licences` và hiện trong app ở **Giấy phép thư viện**.
-
-Các bước ghép thiết bị, cấp quyền, thử dữ liệu giả, thử từng nguồn và ghi kết quả nằm trong [KIEM-THU.md](KIEM-THU.md).
-
-Bản xem trước #510 có [hướng dẫn thử giao diện Watch8 kèm ảnh mẫu](docs/watch-ui-preview/README.md).
-
-Viber (`com.viber.voip`) và KakaoTalk (`com.kakao.talk`) có công tắc riêng, mặc định tắt. Màn chính cho biết app có đang hoạt động không và nêu một việc cần làm nếu có vướng mắc. Sau khi cấp quyền đọc thông báo, bật nguồn cần thử. Dùng **Chỉ chẩn đoán** trong màn **Kiểm tra và chẩn đoán** để xem cờ nhận diện trên điện thoại. Khi chế độ này bật, màn chính báo đang tạm dừng và có nút bật lại. Với hai nguồn này, cảnh báo cuộc gọi yêu cầu Android 14+ và thông báo khai báo kiểu cuộc gọi đến rõ ràng qua `CallStyle`. Mức hỗ trợ của từng phiên bản ứng dụng cần được kiểm trên S24 Ultra và Watch8.
-
-WhatsApp (`com.whatsapp`), WhatsApp Business (`com.whatsapp.w4b`) và Telegram (`org.telegram.messenger`) cũng mặc định tắt và dùng cùng điều kiện `CallStyle` cho cuộc gọi đến. Bản Telegram tải trực tiếp từ telegram.org (`org.telegram.messenger.web`) dùng chung công tắc **Telegram** với bản Google Play. [WhatsApp trên Google Play](https://play.google.com/store/apps/details?id=com.whatsapp) · [WhatsApp Business trên Google Play](https://play.google.com/store/apps/details?id=com.whatsapp.w4b) · [Telegram trên Google Play](https://play.google.com/store/apps/details?id=org.telegram.messenger) · [Telegram tải trực tiếp](https://telegram.org/android)
-
-## Nhận và từ chối cuộc gọi trên đồng hồ
-
-Khi thông báo cuộc gọi đến có cả hai thao tác Android CallStyle hợp lệ, Wear Bridge hiện nút **Nhận** và **Từ chối** trên thẻ. Khi đồng hồ hiện được dải tên thì không có thẻ, và hai nút này nằm trong ứng dụng Wear Bridge trên đồng hồ. Cơ chế áp dụng cho các nguồn đã bật, gồm Zalo, Messenger, Facebook, Viber, KakaoTalk, WhatsApp, WhatsApp Business, Telegram và nguồn điện thoại/SMS. Từng ứng dụng và phiên bản phải được kiểm riêng. Khi thiếu thao tác, thẻ vẫn báo cuộc gọi đến. [Android CallStyle](https://developer.android.com/reference/android/app/Notification.CallStyle)
-
-Thẻ Wear Bridge trên Watch8 dùng hai nút thông báo Android. Thử cử chỉ tại **Galaxy Wearable → Cài đặt đồng hồ → Nút và cử chỉ**. Bật **Chụm hai lần** và **Lắc để bỏ qua** nếu có. Khả năng điều khiển thẻ Wear Bridge bằng hai cử chỉ cần xác nhận trên máy thật; kiểm thao tác chạm trước để có kết quả đối chứng. [Hướng dẫn cử chỉ Watch8 của Samsung](https://www.samsung.com/us/support/answer/ANS10006886/)
+Tính năng dùng `libadb-android` (Apache-2.0), `spake2-java` (LGPL-3.0), `Conscrypt` (Apache-2.0) và `Bouncy Castle` (MIT), được ghim SHA-256 trong [gradle/verification-metadata.xml](gradle/verification-metadata.xml). Ghi chú bản quyền nằm ở `phone/src/grant/assets/licences` và hiển thị trong app ở mục **Giấy phép thư viện**.
 
 ## Phạm vi dữ liệu
 
-Lần đầu, nguồn thông báo thật đều tắt và bật chế độ chỉ chẩn đoán. App đọc dữ liệu Android cấp qua thông báo. Quyền mạng của app điện thoại chỉ dùng cho màn **Bật quyền từ điện thoại**. App không yêu cầu danh bạ hay quyền đọc kho lưu trữ của ứng dụng khác. Chẩn đoán hiển thị nguồn và cờ nhận diện, không ghi tên hay nội dung tin. Mỗi lần chuyển chủ động yêu cầu đúng một đồng hồ tương thích ở gần. Google Play services điều phối giao thông Data Layer. Thẻ cuộc gọi tự gỡ khi cuộc gọi kết thúc, chậm nhất sau 90 giây, thông báo tin nhắn trong 5 phút. Lịch sử thông báo trên thiết bị vẫn theo cấu hình Android. Khi có thao tác nhận hoặc từ chối, điện thoại chỉ thực thi yêu cầu hợp lệ cho cuộc gọi tương ứng còn reo. [Android NotificationListenerService](https://developer.android.com/reference/android/service/notification/NotificationListenerService)
+Lần đầu cài đặt, mọi nguồn thông báo thật đều tắt và chế độ chỉ chẩn đoán bật sẵn. App chỉ đọc dữ liệu Android cấp qua [`NotificationListenerService`](https://developer.android.com/reference/android/service/notification/NotificationListenerService) cho các nguồn bạn bật, không yêu cầu quyền danh bạ hay đọc kho lưu trữ ứng dụng khác. Quyền mạng của app điện thoại chỉ dùng khi mở màn **Bật quyền từ điện thoại**.
 
-Nền tảng ban đầu là ZIP Wear Bridge 0.1 do người dùng cung cấp. Các mô-đun điện thoại và đồng hồ dùng cách khai báo listener và tìm capability theo [mẫu DataLayer chính thức trên GitHub](https://github.com/android/wear-os-samples/tree/main/DataLayer).
+Dữ liệu đi qua Wear OS Data Layer giữa điện thoại và đúng một đồng hồ tương thích ở gần. Thẻ cuộc gọi tự gỡ khi cuộc gọi kết thúc (chậm nhất 90 giây), thông báo tin nhắn tự gỡ sau 5 phút. Thao tác nhận/từ chối chỉ được thực thi khi cuộc gọi tương ứng còn đang reo.
+
+## Tài liệu
+
+- [Hướng dẫn kiểm thử (`KIEM-THU.md`)](KIEM-THU.md) — các bước ghép thiết bị, ca kiểm thử dữ liệu giả (`T00`–`T08`), ca nguồn thật (`R01`–`R08`, `O01`–`O11`) và bảng đọc log chẩn đoán.
+- [Thẻ thông báo & băng tên người gọi (`docs/watch-notification-cards/README.md`)](docs/watch-notification-cards/README.md) — chi tiết `CardFixture`, luồng nhận diện cuộc gọi và thiết kế băng tên trên Watch8.
+- [Chính sách quyền riêng tư (`docs/privacy/index.html`)](docs/privacy/index.html) — bản song ngữ Việt / Anh phục vụ phát hành trên Google Play.
+- [Banner tiếng Anh (`docs/images/feature-1024x500-en.png`)](docs/images/feature-1024x500-en.png) — bản banner thay thế cho danh sách tiếng Anh.
+
+Nền tảng ban đầu dựa trên ZIP Wear Bridge 0.1 do người dùng cung cấp; listener và capability discovery tham khảo [mẫu DataLayer chính thức trên GitHub](https://github.com/android/wear-os-samples/tree/main/DataLayer).
